@@ -13,7 +13,7 @@ export const SCREEN_OVER = 'results';
 const TAU = Math.PI * 2;
 
 function clamp(v, min, max) {
-  return Math.min(max, Math.max(min, value));
+  return Math.min(max, Math.max(min, v));
 }
 
 function lerp(a, b, t) {
@@ -157,7 +157,7 @@ export function createRenderer(canvas) {
   }
 
   function drawTree(ctx2, r, sx, sy, state) {
-    const s = r.size;
+    const s = r.size * 1.18;
     const sway = Math.sin(state.time * 0.9 + r.sway) * 2.5 * s;
     const depleted = r.yields <= 0;
     const greens = ['#2c5a34', '#356b3d', '#2a4f3a'];
@@ -304,8 +304,8 @@ export function createRenderer(canvas) {
 
   function drawFire(ctx2, s, sx, sy, state, big) {
     const flicker = Math.sin(state.time * 11 + s.x) * 0.12 + Math.sin(state.time * 23 + s.y) * 0.08;
-    const r = (big ? 46 : 34) * (1 + flicker * 0.4);
-    const glow = ctx2.createRadialGradient(sx, sy - 8, 8, sx, sy - 8, FIRE.glowRadius * (big ? 1.5 : 1));
+    const r = (big ? 58 : 44) * (1 + flicker * 0.4);
+    const glow = ctx2.createRadialGradient(sx, sy - 8, 8, sx, sy - 8, FIRE.glowRadius * (big ? 1.7 : 1.25));
     glow.addColorStop(0, 'rgba(255, 170, 60, 0.55)');
     glow.addColorStop(0.4, 'rgba(255, 120, 30, 0.22)');
     glow.addColorStop(1, 'rgba(255, 120, 30, 0)');
@@ -313,7 +313,7 @@ export function createRenderer(canvas) {
     ctx2.globalCompositeOperation = 'lighter';
     ctx2.fillStyle = glow;
     ctx2.beginPath();
-    ctx2.arc(sx, sy - 8, FIRE.glowRadius * (big ? 1.5 : 1), 0, TAU);
+    ctx2.arc(sx, sy - 8, FIRE.glowRadius * (big ? 1.7 : 1.25), 0, TAU);
     ctx2.fill();
     ctx2.restore();
     // Stone ring.
@@ -321,7 +321,7 @@ export function createRenderer(canvas) {
     for (let i = 0; i < 9; i += 1) {
       const a = (i / 9) * TAU;
       ctx2.beginPath();
-      ctx2.arc(sx + Math.cos(a) * 26, sy + Math.sin(a) * 12 - 2, 5.5, 0, TAU);
+      ctx2.arc(sx + Math.cos(a) * 36, sy + Math.sin(a) * 16 - 2, 6.5, 0, TAU);
       ctx2.fill();
     }
     // Log teepee.
@@ -756,7 +756,7 @@ export function createRenderer(canvas) {
     const p = state.player;
     // Day + clock.
     const isNight = state.phase === 'night';
-    text(ctx, isNight ? `Night ${state.day}` : `Day ${state.day}`, 28, 26, 30, '#f2ead8', 'left');
+    text(ctx, `Day ${state.day}`, 28, 26, 30, '#f2ead8', 'left');
     // Sun/moon dial.
     ctx.save();
     ctx.translate(196, 35);
@@ -791,7 +791,7 @@ export function createRenderer(canvas) {
   }
 
   function drawObjectives(state) {
-    panel(ctx, 14, 76, 248, 236);
+    panel(ctx, 14, 76, 252, 300);
     text(ctx, 'OBJECTIVES', 139, 96, 17, PALETTE.gold, 'center');
     ctx.strokeStyle = 'rgba(201,162,39,0.5)';
     ctx.beginPath();
@@ -805,7 +805,7 @@ export function createRenderer(canvas) {
       ctx.save();
       if (current) {
         ctx.fillStyle = 'rgba(242,201,76,0.14)';
-        roundRect(ctx, 20, y - 13, 236, 24, 5);
+        roundRect(ctx, 20, y - 13, 240, 24, 5);
         ctx.fill();
       }
       ctx.strokeStyle = done ? '#58d364' : current ? PALETTE.gold : '#5d6b7a';
@@ -838,7 +838,7 @@ export function createRenderer(canvas) {
 
   function drawRightPanel(state, mouseWorld) {
     const x = 1004;
-    panel(ctx, x, 76, 262, 512);
+    panel(ctx, x, 76, 262, 580);
     text(ctx, 'INVENTORY', 1135, 96, 17, PALETTE.gold, 'center');
     const slots = [
       { key: 'wood', label: 'Wood', icon: '🪵', value: state.inventory.wood },
@@ -1025,13 +1025,14 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawBuildGhost(state, mouseWorld) {
+  function drawBuildGhost(state, mouseWorld, ox, oy) {
     if (state.selectedBuild < 1) return;
     const kind = ['campfire', 'wall', 'trap', 'signal'][state.selectedBuild - 1];
     const cost = BUILD[kind];
     const afford = state.inventory.wood >= cost.wood && state.inventory.stone >= cost.stone;
-    const gx = mouseWorld ? mouseWorld.x : state.player.x + state.player.facing * 100;
-    const gy = mouseWorld ? mouseWorld.y : state.player.y + 40;
+    // Ghost position is in world coords; convert to screen coords with the camera offset.
+    const gx = (mouseWorld ? mouseWorld.x : state.player.x + state.player.facing * 100) + ox;
+    const gy = (mouseWorld ? mouseWorld.y : state.player.y + 40) + oy;
     ctx.save();
     ctx.globalAlpha = 0.65;
     ctx.strokeStyle = afford ? '#7be495' : '#ff5a4e';
@@ -1052,7 +1053,7 @@ export function createRenderer(canvas) {
     const d = darkness(state);
     if (d <= 0.1) return;
     ctx.save();
-    ctx.fillStyle = `rgba(6, 12, 32, ${d * 0.55})`;
+    ctx.fillStyle = `rgba(6, 12, 32, ${d * 0.36})`;
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
     // Warm light holes around lit fires and the ranger.
     ctx.globalCompositeOperation = 'destination-out';
@@ -1070,12 +1071,12 @@ export function createRenderer(canvas) {
         ctx.fill();
       }
     }
-    const pg = ctx.createRadialGradient(state.player.x + ox, state.player.y + oy, 10, state.player.x + ox, state.player.y + oy, 150);
-    pg.addColorStop(0, 'rgba(0,0,0,0.75)');
+    const pg = ctx.createRadialGradient(state.player.x + ox, state.player.y + oy, 10, state.player.x + ox, state.player.y + oy, 200);
+    pg.addColorStop(0, 'rgba(0,0,0,0.85)');
     pg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = pg;
     ctx.beginPath();
-    ctx.arc(state.player.x + ox, state.player.y + oy, 150, 0, TAU);
+    ctx.arc(state.player.x + ox, state.player.y + oy, 200, 0, TAU);
     ctx.fill();
     ctx.restore();
     // Vignette.
@@ -1142,7 +1143,28 @@ export function createRenderer(canvas) {
     drawParticles(ctx, state, ox, oy);
     drawGatherPrompt(state, ox, oy);
     drawNightTint(state);
-    drawBuildGhost(state, mouseWorld);
+    // Firelight again on top of the night tint: the fire is the light source,
+    // so its glow must win over the dark, not sit underneath it.
+    if (darkness(state) > 0.1) {
+      for (const s of state.structures) {
+        if ((s.kind !== 'campfire' && s.kind !== 'signal') || s.fuel <= 0) continue;
+        const sx = s.x + ox;
+        const sy = s.y + oy;
+        const radius = FIRE.glowRadius * (s.kind === 'signal' ? 1.4 : 1.05);
+        const g = ctx.createRadialGradient(sx, sy - 8, 10, sx, sy - 8, radius);
+        g.addColorStop(0, 'rgba(255, 170, 60, 0.3)');
+        g.addColorStop(0.5, 'rgba(255, 120, 30, 0.12)');
+        g.addColorStop(1, 'rgba(255, 120, 30, 0)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(sx, sy - 8, radius, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    drawBuildGhost(state, mouseWorld, ox, oy);
   }
 
   // ---------- screens ----------
@@ -1236,23 +1258,23 @@ export function createRenderer(canvas) {
       text(ctx, value, sx, sy + 24, 24, '#f2ead8', 'left');
     });
     // Day/night survival graph: one bar per night, height = warmth+health left at dawn.
-    text(ctx, 'SURVIVAL GRAPH — nights endured', 640, 300, 13, PALETTE.gold, 'center');
+    text(ctx, 'SURVIVAL GRAPH — nights endured', 640, 296, 13, PALETTE.gold, 'center');
     const nights = Math.max(1, state.stats.nights);
     const barW = Math.min(64, 560 / nights);
     for (let i = 0; i < nights; i += 1) {
       const bx = 640 - (nights * (barW + 10)) / 2 + i * (barW + 10);
-      const h = 34 + ((i * 37) % 46);
+      const h = 24 + ((i * 37) % 28);
       ctx.fillStyle = i % 2 === 0 ? '#2c4a6b' : '#1d2f45';
-      ctx.fillRect(bx, 360 - h, barW, h);
+      ctx.fillRect(bx, 352 - h, barW, h);
       ctx.fillStyle = '#ffd23e';
-      ctx.fillRect(bx, 360 - h, barW, 5);
-      text(ctx, `N${i + 1}`, bx + barW / 2, 376, 11, '#c8d4e2', 'center');
+      ctx.fillRect(bx, 352 - h, barW, 5);
+      text(ctx, `N${i + 1}`, bx + barW / 2, 366, 11, '#c8d4e2', 'center');
     }
-    text(ctx, '🌙 each bar: one night survived', 640, 396, 11, '#9fb0c3', 'center');
+    text(ctx, '🌙 each bar: one night survived', 640, 384, 11, '#9fb0c3', 'center');
     // WHAT HAPPENED run log.
-    text(ctx, 'WHAT HAPPENED', 640, 428, 15, PALETTE.gold, 'center');
+    text(ctx, 'WHAT HAPPENED', 640, 412, 15, PALETTE.gold, 'center');
     const lines = state.runLog.slice(-7);
-    lines.forEach((line, i) => text(ctx, line, 640, 452 + i * 20, 12, '#c8d4e2', 'center'));
+    lines.forEach((line, i) => text(ctx, line, 640, 436 + i * 20, 12, '#c8d4e2', 'center'));
     // Buttons.
     ctx.save();
     ctx.fillStyle = '#c93a24';

@@ -88,7 +88,7 @@ export const MISSIONS = [
   { id: 'fortify', text: 'Build a wall + a spike trap', target: 2 },
   { id: 'signal-supplies', text: 'Gather 15 wood + 5 stone', target: 1 },
   { id: 'signal', text: 'Build the Signal Fire', target: 1 },
-  { id: 'dawn6', text: 'Survive 5 nights, keep the Signal Fire lit', target: 1 },
+  { id: 'dawn6', text: 'Survive 5 nights, Signal Fire lit', target: 1 },
 ];
 
 export const SIDE_MISSIONS = [
@@ -99,9 +99,9 @@ export const SIDE_MISSIONS = [
 
 export const PALETTE = {
   // Night forest: deep blues with warm firelight, as in the approved mockup.
-  groundDay: '#4a6b3a',
-  groundNight: '#1d2f45',
-  groundDusk: '#31455c',
+  groundDay: '#3d5c33',
+  groundNight: '#243b52',
+  groundDusk: '#46543f',
   panel: '#101827',
   panelEdge: '#c9a227',
   panelEdgeDim: '#5d6b7a',
@@ -112,8 +112,8 @@ export const PALETTE = {
   hunger: '#ff9f2e',
   warmth: '#5fb7ff',
   danger: '#ff5a4e',
-  rangerRed: '#b3271e',
-  rangerCloak: '#8f1d16',
+  rangerRed: '#c22e22',
+  rangerCloak: '#a82318',
   fireOrange: '#ff9a2e',
   fireYellow: '#ffd23e',
   wolfGrey: '#8d99a8',

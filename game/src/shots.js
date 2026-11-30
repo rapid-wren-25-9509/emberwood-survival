@@ -109,19 +109,21 @@ export function stageShot(name, world) {
     state.phase = 'day';
     state.phaseTime = 12;
     state.phaseProgress = 0.16;
-    state.player.x = 1280;
-    state.player.y = 760;
     state.player.health = 92;
     state.player.hunger = 64;
     state.player.warmth = 88;
-    // The ranger stands by a tree with the gather prompt showing.
-    state.gatherTarget = state.resources.find((r) => r.kind === 'tree' && r.yields > 0 && Math.abs(r.x - 1400) < 400) ?? null;
-    if (state.gatherTarget) {
-      state.player.x = state.gatherTarget.x - 70;
-      state.player.y = state.gatherTarget.y + 30;
+    // The ranger stands by the starter pine just south-west of the campfire,
+    // with the gather prompt showing — the camera stays on the ranger.
+    const tree = state.resources.find((r) => r.kind === 'tree' && r.yields > 0 && Math.abs(r.x - 1130) < 60 && Math.abs(r.y - 630) < 60);
+    state.gatherTarget = tree ?? null;
+    if (tree) {
+      state.player.x = tree.x - 75;
+      state.player.y = tree.y + 25;
     }
     showBanner(state, 'DAY 2 — DAWN', 'You survived the night! Gather and build.', 99);
     settle(world, 1.2);
+    state.camera.x = state.player.x;
+    state.camera.y = state.player.y;
     state.banner = { title: 'DAY 2 — DAWN', subtitle: 'You survived the night! Gather and build.' };
     state.bannerTimer = 99;
     return { screen: SCREEN_PLAY, best: 1250 };
@@ -138,6 +140,8 @@ export function stageShot(name, world) {
     state.inventory = { wood: 9, stone: 6, berries: 5, herbs: 3, torch: 1 };
     showBanner(state, 'DUSK — BUILD BEFORE DARK', 'Wolves come at night. Finish the wall!', 99);
     settle(world, 1.2);
+    state.camera.x = state.player.x;
+    state.camera.y = state.player.y;
     state.banner = { title: 'DUSK — BUILD BEFORE DARK', subtitle: 'Wolves come at night. Finish the wall!' };
     state.bannerTimer = 99;
     return { screen: SCREEN_PLAY, best: 1250 };
@@ -151,10 +155,13 @@ export function stageShot(name, world) {
     state.player.hunger = 45;
     state.player.warmth = 62;
     stageWolves(state, [
-      [980, 420], [1620, 480], [1050, 950], [1700, 900], [1350, 380],
+      // World coords chosen so each wolf lands in-frame with the camera on the ranger.
+      [940, 670], [1620, 680], [970, 1010], [1590, 1020], [1280, 640],
     ]);
     showBanner(state, 'NIGHT FALLS!', 'Night 1 — wolves are hunting. Keep the fire lit!', 99);
     settle(world, 2.5);
+    state.camera.x = state.player.x;
+    state.camera.y = state.player.y;
     state.banner = { title: 'NIGHT FALLS!', subtitle: 'Night 1 — wolves are hunting. Keep the fire lit!' };
     state.bannerTimer = 99;
     return { screen: SCREEN_PLAY, best: 1250 };
