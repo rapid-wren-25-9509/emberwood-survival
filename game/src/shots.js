@@ -39,7 +39,7 @@ function stageCamp(state, day, night) {
   placeStructure(state, 'wall', cx - 210, cy + 40, 0);
   placeStructure(state, 'trap', cx + 190, cy + 90, 0);
   placeStructure(state, 'trap', cx + 150, cy - 170, 0);
-  placeStructure(state, 'signal', cx + 330, cy - 190, FIRE.startFuel);
+  placeStructure(state, 'signal', cx + 280, cy - 100, FIRE.startFuel);
   // Missions: first two done, fortify in progress.
   state.missions[0].done = true;
   state.missions[0].progress = 10;

@@ -112,12 +112,12 @@ export const PALETTE = {
   hunger: '#ff9f2e',
   warmth: '#5fb7ff',
   danger: '#ff5a4e',
-  rangerRed: '#c22e22',
-  rangerCloak: '#a82318',
+  rangerRed: '#d9382a',
+  rangerCloak: '#b32a1e',
   fireOrange: '#ff9a2e',
   fireYellow: '#ffd23e',
-  wolfGrey: '#8d99a8',
-  wolfDark: '#5d6875',
+  wolfGrey: '#7a8593',
+  wolfDark: '#4e5865',
 };
 
 export const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';

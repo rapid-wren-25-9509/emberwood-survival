@@ -302,39 +302,8 @@ export function createRenderer(canvas) {
     ctx2.restore();
   }
 
-  function drawFire(ctx2, s, sx, sy, state, big) {
-    const flicker = Math.sin(state.time * 11 + s.x) * 0.12 + Math.sin(state.time * 23 + s.y) * 0.08;
-    const r = (big ? 58 : 44) * (1 + flicker * 0.4);
-    const glow = ctx2.createRadialGradient(sx, sy - 8, 8, sx, sy - 8, FIRE.glowRadius * (big ? 1.7 : 1.25));
-    glow.addColorStop(0, 'rgba(255, 170, 60, 0.55)');
-    glow.addColorStop(0.4, 'rgba(255, 120, 30, 0.22)');
-    glow.addColorStop(1, 'rgba(255, 120, 30, 0)');
-    ctx2.save();
-    ctx2.globalCompositeOperation = 'lighter';
-    ctx2.fillStyle = glow;
-    ctx2.beginPath();
-    ctx2.arc(sx, sy - 8, FIRE.glowRadius * (big ? 1.7 : 1.25), 0, TAU);
-    ctx2.fill();
-    ctx2.restore();
-    // Stone ring.
-    ctx2.fillStyle = '#8d99a8';
-    for (let i = 0; i < 9; i += 1) {
-      const a = (i / 9) * TAU;
-      ctx2.beginPath();
-      ctx2.arc(sx + Math.cos(a) * 36, sy + Math.sin(a) * 16 - 2, 6.5, 0, TAU);
-      ctx2.fill();
-    }
-    // Log teepee.
-    ctx2.strokeStyle = '#6b4423';
-    ctx2.lineWidth = 5;
-    ctx2.lineCap = 'round';
-    for (const [dx, dy] of [[-12, 4], [12, 4], [0, 6]]) {
-      ctx2.beginPath();
-      ctx2.moveTo(sx + dx, sy + 2);
-      ctx2.lineTo(sx - dx * 0.4, sy - 16);
-      ctx2.stroke();
-    }
-    // Flames: three layered, flickering.
+  /** Flames only, so the post-tint pass can re-draw them at full brightness. */
+  function drawFlames(ctx2, sx, sy, r, flicker) {
     const flame = (h, w, color) => {
       ctx2.fillStyle = color;
       ctx2.beginPath();
@@ -351,6 +320,41 @@ export function createRenderer(canvas) {
     ctx2.beginPath();
     ctx2.ellipse(sx + flicker * 8, sy - r * 0.28, 4.5, 7, 0, 0, TAU);
     ctx2.fill();
+  }
+
+  function drawFire(ctx2, s, sx, sy, state, big) {
+    const flicker = Math.sin(state.time * 11 + s.x) * 0.12 + Math.sin(state.time * 23 + s.y) * 0.08;
+    const r = (big ? 58 : 44) * (1 + flicker * 0.4);
+    const glow = ctx2.createRadialGradient(sx, sy - 8, 8, sx, sy - 8, FIRE.glowRadius * (big ? 1.7 : 1.25));
+    glow.addColorStop(0, 'rgba(255, 170, 60, 0.55)');
+    glow.addColorStop(0.4, 'rgba(255, 120, 30, 0.22)');
+    glow.addColorStop(1, 'rgba(255, 120, 30, 0)');
+    ctx2.save();
+    ctx2.globalCompositeOperation = 'lighter';
+    ctx2.fillStyle = glow;
+    ctx2.beginPath();
+    ctx2.arc(sx, sy - 8, FIRE.glowRadius * (big ? 1.7 : 1.25), 0, TAU);
+    ctx2.fill();
+    ctx2.restore();
+    // Stone ring.
+    ctx2.fillStyle = '#b8c2cc';
+    for (let i = 0; i < 9; i += 1) {
+      const a = (i / 9) * TAU;
+      ctx2.beginPath();
+      ctx2.arc(sx + Math.cos(a) * 36, sy + Math.sin(a) * 16 - 2, 6.5, 0, TAU);
+      ctx2.fill();
+    }
+    // Log teepee.
+    ctx2.strokeStyle = '#6b4423';
+    ctx2.lineWidth = 5;
+    ctx2.lineCap = 'round';
+    for (const [dx, dy] of [[-12, 4], [12, 4], [0, 6]]) {
+      ctx2.beginPath();
+      ctx2.moveTo(sx + dx, sy + 2);
+      ctx2.lineTo(sx - dx * 0.4, sy - 16);
+      ctx2.stroke();
+    }
+    drawFlames(ctx2, sx, sy, r, flicker);
     // Smoke wisps are particles; the fire's own glow is done.
     if (s.fuel <= 0) {
       ctx2.fillStyle = 'rgba(200,200,200,0.8)';
@@ -459,7 +463,21 @@ export function createRenderer(canvas) {
     const hurt = p.hurtTimer > 0 && Math.floor(state.time * 14) % 2 === 0;
     ctx2.save();
     ctx2.translate(sx, sy + bob * 0.3);
+    ctx2.scale(1.15, 1.15);
     if (hurt) ctx2.globalAlpha = 0.55;
+    // Warm firelight halo at night, so the ranger pops against the dark ground.
+    if (state.phase === 'night') {
+      ctx2.save();
+      ctx2.globalCompositeOperation = 'lighter';
+      const halo = ctx2.createRadialGradient(0, -34, 8, 0, -34, 110);
+      halo.addColorStop(0, 'rgba(255, 150, 60, 0.28)');
+      halo.addColorStop(1, 'rgba(255, 150, 60, 0)');
+      ctx2.fillStyle = halo;
+      ctx2.beginPath();
+      ctx2.arc(0, -34, 110, 0, TAU);
+      ctx2.fill();
+      ctx2.restore();
+    }
     // Shadow.
     ctx2.fillStyle = 'rgba(0,0,0,0.35)';
     ctx2.beginPath();
@@ -633,8 +651,8 @@ export function createRenderer(canvas) {
     // Glowing eyes — the threat reads at a glance, day or night.
     ctx2.fillStyle = '#ffd23e';
     ctx2.beginPath();
-    ctx2.arc(f * 28, -27, 2.4, 0, TAU);
-    ctx2.arc(f * 33, -27, 2.2, 0, TAU);
+    ctx2.arc(f * 28, -27, 3, 0, TAU);
+    ctx2.arc(f * 33, -27, 2.8, 0, TAU);
     ctx2.fill();
     // Health bar when hurt.
     if (w.health < w.maxHealth) {
@@ -1144,7 +1162,8 @@ export function createRenderer(canvas) {
     drawGatherPrompt(state, ox, oy);
     drawNightTint(state);
     // Firelight again on top of the night tint: the fire is the light source,
-    // so its glow must win over the dark, not sit underneath it.
+    // so its glow must win over the dark, not sit underneath it. Flames are
+    // re-drawn at full brightness so they read as fire, not a haze.
     if (darkness(state) > 0.1) {
       for (const s of state.structures) {
         if ((s.kind !== 'campfire' && s.kind !== 'signal') || s.fuel <= 0) continue;
@@ -1162,6 +1181,9 @@ export function createRenderer(canvas) {
         ctx.arc(sx, sy - 8, radius, 0, TAU);
         ctx.fill();
         ctx.restore();
+        const flicker = Math.sin(state.time * 11 + s.x) * 0.12 + Math.sin(state.time * 23 + s.y) * 0.08;
+        const fr = (s.kind === 'signal' ? 58 : 44) * (1 + flicker * 0.4);
+        drawFlames(ctx, sx, sy - (s.kind === 'signal' ? 30 : 0), fr, flicker);
       }
     }
     drawBuildGhost(state, mouseWorld, ox, oy);
