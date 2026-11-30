@@ -100,7 +100,7 @@ export const SIDE_MISSIONS = [
 export const PALETTE = {
   // Night forest: deep blues with warm firelight, as in the approved mockup.
   groundDay: '#3d5c33',
-  groundNight: '#243b52',
+  groundNight: '#2b4359',
   groundDusk: '#46543f',
   panel: '#101827',
   panelEdge: '#c9a227',
@@ -112,12 +112,12 @@ export const PALETTE = {
   hunger: '#ff9f2e',
   warmth: '#5fb7ff',
   danger: '#ff5a4e',
-  rangerRed: '#d9382a',
-  rangerCloak: '#b32a1e',
+  rangerRed: '#f04430',
+  rangerCloak: '#e8402a',
   fireOrange: '#ff9a2e',
   fireYellow: '#ffd23e',
-  wolfGrey: '#7a8593',
-  wolfDark: '#4e5865',
+  wolfGrey: '#3d4550',
+  wolfDark: '#232a33',
 };
 
 export const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';

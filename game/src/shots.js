@@ -151,15 +151,44 @@ export function stageShot(name, world) {
     state.phase = 'night';
     state.phaseTime = 8;
     state.phaseProgress = 0.13;
+    // Settle first so embers, smoke and fireflies are already in the air; the
+    // ranger and wolves are placed after, so they stay exactly where staged
+    // (the shot scene is painted, not simulated).
+    settle(world, 2.5);
     state.player.health = 78;
     state.player.hunger = 45;
     state.player.warmth = 62;
+    // The ranger stands right beside the campfire, lit by it, facing the flames.
+    const fire = state.structures.find((s) => s.kind === 'campfire');
+    state.player.x = fire.x + 95;
+    state.player.y = fire.y + 60;
+    state.player.facing = -1;
+    state.heroScale = 1.25;
+    // Ground detail inside the firelight, so the middle of the frame is alive:
+    // grass tufts, mushrooms, flowers and pinecones ringing the campfire.
+    const coverDecor = [
+      ['grass', -160, 120, 1.2], ['grass', -90, 180, 1.0], ['grass', 60, 190, 1.3],
+      ['grass', 180, 140, 1.1], ['grass', -220, 60, 0.9], ['grass', 230, 90, 1.2],
+      ['grass', 120, -140, 1.0], ['grass', -140, -120, 1.1], ['grass', 30, 150, 0.9],
+      ['grass', -40, -170, 1.2], ['mushroom', -60, 150, 1.3], ['mushroom', 150, 170, 1.1],
+      ['flower', -200, 150, 1.0], ['flower', 200, -60, 1.2], ['pinecone', 90, 120, 1.0],
+      ['pinecone', -110, -160, 1.2], ['flower', -170, -60, 0.9], ['mushroom', 210, 150, 1.0],
+    ];
+    for (const [kind, dx, dy, size] of coverDecor) {
+      state.decor.push({ kind, x: fire.x + dx, y: fire.y + dy, size, hue: 0, sway: dx * 0.01 });
+    }
+    // Fireflies drifting in the firelight.
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      const r = 110 + (i % 3) * 55;
+      state.fireflies.push({ x: fire.x + Math.cos(a) * r, y: fire.y + Math.sin(a) * r * 0.7, phase: i * 0.9, speed: 0.4 + (i % 3) * 0.2 });
+    }
+    // Five wolves at the edge of the firelight, all in frame, all facing the camp.
+    // Screen = world - player + (640, 360); the banner (y 480-546) is kept clear.
     stageWolves(state, [
-      // World coords chosen so each wolf lands in-frame with the camera on the ranger.
-      [940, 670], [1620, 680], [970, 1010], [1590, 1020], [1280, 640],
+      [1050, 540], [1480, 500], [1120, 850], [1560, 830], [1360, 990],
     ]);
     showBanner(state, 'NIGHT FALLS!', 'Night 1 — wolves are hunting. Keep the fire lit!', 99);
-    settle(world, 2.5);
     state.camera.x = state.player.x;
     state.camera.y = state.player.y;
     state.banner = { title: 'NIGHT FALLS!', subtitle: 'Night 1 — wolves are hunting. Keep the fire lit!' };

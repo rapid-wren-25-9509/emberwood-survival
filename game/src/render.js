@@ -322,6 +322,52 @@ export function createRenderer(canvas) {
     ctx2.fill();
   }
 
+  /** Stone ring, crossed logs and a glowing ember bed — the campfire's body.
+   * Drawn separately from the flames so the post-tint pass can re-draw it at
+   * full brightness: a campfire must read as a campfire, not a floating flame. */
+  function drawFireStructure(ctx2, sx, sy, state, big) {
+    // Stone ring: grey-blue stones with a dark edge, so they read as stones
+    // against the lit ground instead of white polka dots.
+    ctx2.fillStyle = '#8a94a0';
+    ctx2.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx2.lineWidth = 1;
+    const ringR = big ? 44 : 37;
+    const ringRy = big ? 19 : 15;
+    for (let i = 0; i < 9; i += 1) {
+      const a = (i / 9) * TAU;
+      ctx2.beginPath();
+      ctx2.arc(sx + Math.cos(a) * ringR, sy + Math.sin(a) * ringRy - 2, big ? 7 : 6, 0, TAU);
+      ctx2.fill();
+      ctx2.stroke();
+    }
+    // Crossed logs: a thick X over the ember bed.
+    ctx2.strokeStyle = '#7a4a26';
+    ctx2.lineWidth = big ? 8 : 7;
+    ctx2.lineCap = 'round';
+    for (const [dx, dy] of [[-16, 6], [16, 6]]) {
+      ctx2.beginPath();
+      ctx2.moveTo(sx + dx, sy + 4);
+      ctx2.lineTo(sx - dx, sy - 14);
+      ctx2.stroke();
+    }
+    ctx2.strokeStyle = '#a06a35';
+    ctx2.lineWidth = 4;
+    ctx2.beginPath();
+    ctx2.moveTo(sx - 18, sy + 2);
+    ctx2.lineTo(sx + 18, sy + 2);
+    ctx2.stroke();
+    // Ember bed: hot coals glowing between the logs.
+    const emberCols = ['#ff5a1e', '#ff8a2e', '#ffb02e', '#ff3d1e'];
+    for (let i = 0; i < 6; i += 1) {
+      const ex = sx - 14 + i * 5.6 + Math.sin(state.time * 7 + i * 2.4) * 1.5;
+      const ey = sy - 2 - (i % 2) * 4;
+      ctx2.fillStyle = emberCols[i % emberCols.length];
+      ctx2.beginPath();
+      ctx2.arc(ex, ey, 3.2, 0, TAU);
+      ctx2.fill();
+    }
+  }
+
   function drawFire(ctx2, s, sx, sy, state, big) {
     const flicker = Math.sin(state.time * 11 + s.x) * 0.12 + Math.sin(state.time * 23 + s.y) * 0.08;
     const r = (big ? 58 : 44) * (1 + flicker * 0.4);
@@ -336,24 +382,7 @@ export function createRenderer(canvas) {
     ctx2.arc(sx, sy - 8, FIRE.glowRadius * (big ? 1.7 : 1.25), 0, TAU);
     ctx2.fill();
     ctx2.restore();
-    // Stone ring.
-    ctx2.fillStyle = '#b8c2cc';
-    for (let i = 0; i < 9; i += 1) {
-      const a = (i / 9) * TAU;
-      ctx2.beginPath();
-      ctx2.arc(sx + Math.cos(a) * 36, sy + Math.sin(a) * 16 - 2, 6.5, 0, TAU);
-      ctx2.fill();
-    }
-    // Log teepee.
-    ctx2.strokeStyle = '#6b4423';
-    ctx2.lineWidth = 5;
-    ctx2.lineCap = 'round';
-    for (const [dx, dy] of [[-12, 4], [12, 4], [0, 6]]) {
-      ctx2.beginPath();
-      ctx2.moveTo(sx + dx, sy + 2);
-      ctx2.lineTo(sx - dx * 0.4, sy - 16);
-      ctx2.stroke();
-    }
+    drawFireStructure(ctx2, sx, sy, state, big);
     drawFlames(ctx2, sx, sy, r, flicker);
     // Smoke wisps are particles; the fire's own glow is done.
     if (s.fuel <= 0) {
@@ -364,34 +393,40 @@ export function createRenderer(canvas) {
     }
   }
 
+  /** The Signal Fire's log tower, drawn separately so the post-tint pass can
+   * re-draw it at full brightness instead of leaving a floating flame. */
+  function drawSignalTower(ctx2, sx, sy) {
+    ctx2.save();
+    ctx2.translate(sx, sy);
+    ctx2.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx2.beginPath();
+    ctx2.ellipse(0, 4, 34, 11, 0, 0, TAU);
+    ctx2.fill();
+    ctx2.strokeStyle = '#6b4423';
+    ctx2.lineWidth = 7;
+    ctx2.lineCap = 'round';
+    for (const [x0, y0, x1, y1] of [[-22, 6, 22, -34], [22, 6, -22, -34], [0, 8, 0, -40]]) {
+      ctx2.beginPath();
+      ctx2.moveTo(x0, y0);
+      ctx2.lineTo(x1, y1);
+      ctx2.stroke();
+    }
+    ctx2.strokeStyle = '#8a5a30';
+    ctx2.lineWidth = 4;
+    ctx2.beginPath();
+    ctx2.moveTo(-16, -12);
+    ctx2.lineTo(16, -12);
+    ctx2.moveTo(-12, -24);
+    ctx2.lineTo(12, -24);
+    ctx2.stroke();
+    ctx2.restore();
+  }
+
   function drawStructure(ctx2, s, sx, sy, state) {
     if (s.kind === 'campfire') { drawFire(ctx2, s, sx, sy, state, false); return; }
     if (s.kind === 'signal') {
       // A tall log tower with a big flame — the win condition, unmissable.
-      ctx2.save();
-      ctx2.translate(sx, sy);
-      ctx2.fillStyle = 'rgba(0,0,0,0.3)';
-      ctx2.beginPath();
-      ctx2.ellipse(0, 4, 34, 11, 0, 0, TAU);
-      ctx2.fill();
-      ctx2.strokeStyle = '#6b4423';
-      ctx2.lineWidth = 7;
-      ctx2.lineCap = 'round';
-      for (const [x0, y0, x1, y1] of [[-22, 6, 22, -34], [22, 6, -22, -34], [0, 8, 0, -40]]) {
-        ctx2.beginPath();
-        ctx2.moveTo(x0, y0);
-        ctx2.lineTo(x1, y1);
-        ctx2.stroke();
-      }
-      ctx2.strokeStyle = '#8a5a30';
-      ctx2.lineWidth = 4;
-      ctx2.beginPath();
-      ctx2.moveTo(-16, -12);
-      ctx2.lineTo(16, -12);
-      ctx2.moveTo(-12, -24);
-      ctx2.lineTo(12, -24);
-      ctx2.stroke();
-      ctx2.restore();
+      drawSignalTower(ctx2, sx, sy);
       if (s.fuel > 0) drawFire(ctx2, s, sx, sy - 30, state, true);
       else {
         ctx2.fillStyle = '#ffd23e';
@@ -463,18 +498,20 @@ export function createRenderer(canvas) {
     const hurt = p.hurtTimer > 0 && Math.floor(state.time * 14) % 2 === 0;
     ctx2.save();
     ctx2.translate(sx, sy + bob * 0.3);
-    ctx2.scale(1.15, 1.15);
+    // state.heroScale (cover scene only) draws the ranger a touch larger.
+    const hero = state.heroScale || 1;
+    ctx2.scale(1.15 * hero, 1.15 * hero);
     if (hurt) ctx2.globalAlpha = 0.55;
     // Warm firelight halo at night, so the ranger pops against the dark ground.
     if (state.phase === 'night') {
       ctx2.save();
       ctx2.globalCompositeOperation = 'lighter';
-      const halo = ctx2.createRadialGradient(0, -34, 8, 0, -34, 110);
-      halo.addColorStop(0, 'rgba(255, 150, 60, 0.28)');
+      const halo = ctx2.createRadialGradient(0, -34, 8, 0, -34, 135);
+      halo.addColorStop(0, 'rgba(255, 150, 60, 0.42)');
       halo.addColorStop(1, 'rgba(255, 150, 60, 0)');
       ctx2.fillStyle = halo;
       ctx2.beginPath();
-      ctx2.arc(0, -34, 110, 0, TAU);
+      ctx2.arc(0, -34, 135, 0, TAU);
       ctx2.fill();
       ctx2.restore();
     }
@@ -509,6 +546,17 @@ export function createRenderer(canvas) {
     ctx2.moveTo(7, -48);
     ctx2.quadraticCurveTo(9, -24, 6, -4);
     ctx2.stroke();
+    // Firelight rim on the cloak edges at night: the fire side of the ranger glows.
+    if (state.phase === 'night') {
+      ctx2.strokeStyle = 'rgba(255, 180, 90, 0.9)';
+      ctx2.lineWidth = 2.5;
+      ctx2.beginPath();
+      ctx2.moveTo(-17, 0);
+      ctx2.quadraticCurveTo(-21, -34, -12, -52);
+      ctx2.moveTo(17, 0);
+      ctx2.quadraticCurveTo(21, -34, 12, -52);
+      ctx2.stroke();
+    }
     // Belt + pouch.
     ctx2.fillStyle = '#5d3f24';
     ctx2.fillRect(-15, -26, 30, 5);
@@ -607,7 +655,7 @@ export function createRenderer(canvas) {
     ctx2.beginPath();
     ctx2.ellipse(0, -14, 26, 13, 0, 0, TAU);
     ctx2.fill();
-    ctx2.fillStyle = '#aab4c0';
+    ctx2.fillStyle = '#5d6874';
     ctx2.beginPath();
     ctx2.ellipse(f * 4, -8, 16, 7, 0, 0, TAU);
     ctx2.fill();
@@ -640,7 +688,7 @@ export function createRenderer(canvas) {
     ctx2.closePath();
     ctx2.fill();
     // Snout + nose.
-    ctx2.fillStyle = '#6b7683';
+    ctx2.fillStyle = '#4a545f';
     ctx2.beginPath();
     ctx2.ellipse(f * 36, -20, 7, 5, 0, 0, TAU);
     ctx2.fill();
@@ -648,11 +696,22 @@ export function createRenderer(canvas) {
     ctx2.beginPath();
     ctx2.arc(f * 41, -21, 2.6, 0, TAU);
     ctx2.fill();
-    // Glowing eyes — the threat reads at a glance, day or night.
+    // Glowing eyes — the threat reads at a glance, day or night. At night the
+    // eyes get a halo, so a dark silhouette still reads as a wolf.
+    if (state.phase === 'night') {
+      ctx2.save();
+      ctx2.globalCompositeOperation = 'lighter';
+      ctx2.fillStyle = 'rgba(255, 210, 62, 0.35)';
+      ctx2.beginPath();
+      ctx2.arc(f * 28, -27, 7.5, 0, TAU);
+      ctx2.arc(f * 33, -27, 7.5, 0, TAU);
+      ctx2.fill();
+      ctx2.restore();
+    }
     ctx2.fillStyle = '#ffd23e';
     ctx2.beginPath();
-    ctx2.arc(f * 28, -27, 3, 0, TAU);
-    ctx2.arc(f * 33, -27, 2.8, 0, TAU);
+    ctx2.arc(f * 28, -27, 3.8, 0, TAU);
+    ctx2.arc(f * 33, -27, 3.5, 0, TAU);
     ctx2.fill();
     // Health bar when hurt.
     if (w.health < w.maxHealth) {
@@ -1071,7 +1130,7 @@ export function createRenderer(canvas) {
     const d = darkness(state);
     if (d <= 0.1) return;
     ctx.save();
-    ctx.fillStyle = `rgba(6, 12, 32, ${d * 0.36})`;
+    ctx.fillStyle = `rgba(6, 12, 32, ${d * 0.30})`;
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
     // Warm light holes around lit fires and the ranger.
     ctx.globalCompositeOperation = 'destination-out';
@@ -1080,27 +1139,28 @@ export function createRenderer(canvas) {
     const oy = FIELD.height / 2 - cam.y;
     for (const s of state.structures) {
       if ((s.kind === 'campfire' || s.kind === 'signal') && s.fuel > 0) {
-        const g = ctx.createRadialGradient(s.x + ox, s.y + oy, 20, s.x + ox, s.y + oy, FIRE.glowRadius * (s.kind === 'signal' ? 1.6 : 1));
+        const hr = FIRE.glowRadius * (s.kind === 'signal' ? 1.7 : 1.3);
+        const g = ctx.createRadialGradient(s.x + ox, s.y + oy, 20, s.x + ox, s.y + oy, hr);
         g.addColorStop(0, 'rgba(0,0,0,0.9)');
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(s.x + ox, s.y + oy, FIRE.glowRadius * (s.kind === 'signal' ? 1.6 : 1), 0, TAU);
+        ctx.arc(s.x + ox, s.y + oy, hr, 0, TAU);
         ctx.fill();
       }
     }
-    const pg = ctx.createRadialGradient(state.player.x + ox, state.player.y + oy, 10, state.player.x + ox, state.player.y + oy, 200);
+    const pg = ctx.createRadialGradient(state.player.x + ox, state.player.y + oy, 10, state.player.x + ox, state.player.y + oy, 240);
     pg.addColorStop(0, 'rgba(0,0,0,0.85)');
     pg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = pg;
     ctx.beginPath();
-    ctx.arc(state.player.x + ox, state.player.y + oy, 200, 0, TAU);
+    ctx.arc(state.player.x + ox, state.player.y + oy, 240, 0, TAU);
     ctx.fill();
     ctx.restore();
     // Vignette.
     const vg = ctx.createRadialGradient(FIELD.width / 2, FIELD.height / 2, 260, FIELD.width / 2, FIELD.height / 2, 720);
     vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, `rgba(0,0,0,${d * 0.35})`);
+    vg.addColorStop(1, `rgba(0,0,0,${d * 0.26})`);
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   }
@@ -1162,15 +1222,19 @@ export function createRenderer(canvas) {
     drawGatherPrompt(state, ox, oy);
     drawNightTint(state);
     // Firelight again on top of the night tint: the fire is the light source,
-    // so its glow must win over the dark, not sit underneath it. Flames are
-    // re-drawn at full brightness so they read as fire, not a haze.
+    // so its glow must win over the dark, not sit underneath it. The whole
+    // fire — tower, stone ring, logs, embers, flames — is re-drawn at full
+    // brightness so it reads as a campfire, not a floating flame.
     if (darkness(state) > 0.1) {
       for (const s of state.structures) {
         if ((s.kind !== 'campfire' && s.kind !== 'signal') || s.fuel <= 0) continue;
         const sx = s.x + ox;
         const sy = s.y + oy;
-        const radius = FIRE.glowRadius * (s.kind === 'signal' ? 1.4 : 1.05);
-        const g = ctx.createRadialGradient(sx, sy - 8, 10, sx, sy - 8, radius);
+        const big = s.kind === 'signal';
+        const fy = big ? sy - 30 : sy;
+        if (big) drawSignalTower(ctx, sx, sy);
+        const radius = FIRE.glowRadius * (big ? 1.4 : 1.05);
+        const g = ctx.createRadialGradient(sx, fy - 8, 10, sx, fy - 8, radius);
         g.addColorStop(0, 'rgba(255, 170, 60, 0.3)');
         g.addColorStop(0.5, 'rgba(255, 120, 30, 0.12)');
         g.addColorStop(1, 'rgba(255, 120, 30, 0)');
@@ -1178,12 +1242,38 @@ export function createRenderer(canvas) {
         ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(sx, sy - 8, radius, 0, TAU);
+        ctx.arc(sx, fy - 8, radius, 0, TAU);
         ctx.fill();
         ctx.restore();
+        drawFireStructure(ctx, sx, fy, state, big);
         const flicker = Math.sin(state.time * 11 + s.x) * 0.12 + Math.sin(state.time * 23 + s.y) * 0.08;
-        const fr = (s.kind === 'signal' ? 58 : 44) * (1 + flicker * 0.4);
-        drawFlames(ctx, sx, sy - (s.kind === 'signal' ? 30 : 0), fr, flicker);
+        const fr = (big ? 58 : 44) * (1 + flicker * 0.4);
+        drawFlames(ctx, sx, fy, fr, flicker);
+      }
+      // Firelight rim-light on the ranger, on top of the night tint: warm glow
+      // around him so the red cloak reads at a glance on a dark night. The
+      // ranger (and the wolves) are re-drawn at full brightness on top of the
+      // tint — the same trick as the flames — or the tint swallows them.
+      for (const w of state.wolves) {
+        const wx = w.x + ox;
+        const wy = w.y + oy;
+        if (wx < -80 || wx > FIELD.width + 80 || wy < -80 || wy > FIELD.height + 80) continue;
+        drawWolf(ctx, w, wx, wy, state);
+      }
+      drawRanger(ctx, state.player, state.player.x + ox, state.player.y + oy, state);
+      if (state.phase === 'night') {
+        const rx = state.player.x + ox;
+        const ry = state.player.y + oy;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const rg = ctx.createRadialGradient(rx, ry - 34, 10, rx, ry - 34, 150);
+        rg.addColorStop(0, 'rgba(255, 150, 60, 0.30)');
+        rg.addColorStop(1, 'rgba(255, 150, 60, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.arc(rx, ry - 34, 150, 0, TAU);
+        ctx.fill();
+        ctx.restore();
       }
     }
     drawBuildGhost(state, mouseWorld, ox, oy);
