@@ -333,10 +333,24 @@ function buildAt(state, kind, x, y) {
     showToast(state, `Need ${cost.wood} wood${cost.stone ? ` + ${cost.stone} stone` : ''} for ${cost.name}`);
     return false;
   }
-  // Keep structures out of the player's feet and off each other.
-  if (distance(x, y, state.player.x, state.player.y) < 70) return false;
-  for (const s of state.structures) if (distance(x, y, s.x, s.y) < 90) return false;
-  for (const r of state.resources) if (r.yields > 0 && distance(x, y, r.x, r.y) < 60) return false;
+  // Keep structures out of the player's feet and off each other and off resources.
+  // Each rejection tells the player why, so a click that does nothing is never silent.
+  if (distance(x, y, state.player.x, state.player.y) < 70) {
+    showToast(state, 'Too close to you — click a little further away!');
+    return false;
+  }
+  for (const s of state.structures) {
+    if (distance(x, y, s.x, s.y) < 90) {
+      showToast(state, 'Too close to another structure!');
+      return false;
+    }
+  }
+  for (const r of state.resources) {
+    if (r.yields > 0 && distance(x, y, r.x, r.y) < 42) {
+      showToast(state, 'Too close to a tree or rock — pick a clear spot!');
+      return false;
+    }
+  }
   state.inventory.wood -= cost.wood;
   state.inventory.stone -= cost.stone;
   const structure = { kind, x, y, fuel: kind === 'campfire' || kind === 'signal' ? FIRE.startFuel : 0, health: kind === 'wall' ? 120 : 60, builtAt: state.time };

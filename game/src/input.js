@@ -7,6 +7,7 @@ export const ACTION_GATHER = 'gather';
 export const ACTION_EAT = 'eat';
 export const ACTION_FEED = 'feed';
 export const ACTION_SWING = 'swing';
+export const ACTION_BUILD_SELECT = 'build-select';
 
 /** Create the input state for a canvas. Callbacks fire once per press, not per frame. */
 export function createInput(canvas, onPress) {
@@ -20,6 +21,10 @@ export function createInput(canvas, onPress) {
     KeyE: ACTION_GATHER,
     KeyQ: ACTION_EAT,
     KeyF: ACTION_FEED,
+    Digit1: ACTION_BUILD_SELECT,
+    Digit2: ACTION_BUILD_SELECT,
+    Digit3: ACTION_BUILD_SELECT,
+    Digit4: ACTION_BUILD_SELECT,
   };
 
   function logicalPosition(event) {
@@ -82,11 +87,6 @@ export function createInput(canvas, onPress) {
       const x = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
       const y = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
       return { x, y };
-    },
-    /** True when a build-selection key (Digit1..Digit4) is held; the game reads which. */
-    buildKey() {
-      for (let i = 1; i <= 4; i += 1) if (keys.has(`Digit${i}`)) return i;
-      return 0;
     },
     /** Consume the click flag so one click places one structure. */
     takeClick() {

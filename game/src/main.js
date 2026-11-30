@@ -8,7 +8,7 @@
 
 import { BEST_KEY, FIELD, STEP, WORLD } from './config.js';
 import { createAudio } from './audio.js';
-import { ACTION_CONFIRM, ACTION_EAT, ACTION_FEED, ACTION_GATHER, ACTION_PAUSE, ACTION_SWING, createInput } from './input.js';
+import { ACTION_BUILD_SELECT, ACTION_CONFIRM, ACTION_EAT, ACTION_FEED, ACTION_GATHER, ACTION_PAUSE, ACTION_SWING, createInput } from './input.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_OVER, EVENT_WIN, startRun, stepWorld } from './world.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
@@ -25,6 +25,8 @@ const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() 
 const canvas = document.getElementById('game');
 const status = document.getElementById('status');
 const world = createWorld(seed);
+// Test hook: lets a play-test (and the player, in the console) read the live state.
+window.__emberwood = world;
 const renderer = createRenderer(canvas);
 const audio = createAudio();
 let screen = SCREEN_TITLE;
@@ -83,15 +85,20 @@ function runShot(name) {
 function runGame() {
   let accumulator = 0;
   let last = performance.now();
-  let pendingBuild = 0;
   let pendingActions = {};
   let crackling = false;
 
-  const input = createInput(canvas, (action) => {
+  const input = createInput(canvas, (action, code) => {
     audio.unlock();
     if (action === ACTION_CONFIRM) {
       if (screen === SCREEN_TITLE) beginRun();
       else if (screen === SCREEN_OVER) beginRun();
+      return;
+    }
+    // Space is the axe swing in play — but on the title / results screens it
+    // is also the "begin" key, as the screens promise.
+    if (action === ACTION_SWING && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) {
+      beginRun();
       return;
     }
     if (action === ACTION_PAUSE) {
@@ -104,17 +111,13 @@ function runGame() {
     if (action === ACTION_EAT) pendingActions.eat = true;
     if (action === ACTION_FEED) pendingActions.feed = true;
     if (action === ACTION_SWING) pendingActions.swing = true;
+    // Build selection fires on the keydown itself: a quick tap must not be
+    // missed between animation frames.
+    if (action === ACTION_BUILD_SELECT) pendingActions.buildSelect = Number(code.slice(5));
   });
 
-  // Build-selection keys and mouse clicks are polled each frame.
+  // Mouse clicks are polled each frame.
   function pollFrameInput() {
-    const buildKey = input.buildKey();
-    if (buildKey > 0 && buildKey !== pendingBuild) {
-      pendingBuild = buildKey;
-      pendingActions.buildSelect = buildKey;
-    } else if (buildKey === 0) {
-      pendingBuild = 0;
-    }
     if (input.takeClick()) {
       if (screen === SCREEN_TITLE) { beginRun(); return; }
       if (screen === SCREEN_OVER) {
