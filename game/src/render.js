@@ -981,6 +981,20 @@ export function createRenderer(canvas) {
     const run = Math.sin(state.time * 7 + w.phase) * 2.5;
     ctx2.save();
     ctx2.translate(sx, sy + run * 0.2);
+    // Menace halo at night: a red glow behind the bear so the dark brown
+    // body never melts into the dark ground.
+    if (state.phase === 'night') {
+      ctx2.save();
+      ctx2.globalCompositeOperation = 'lighter';
+      const halo = ctx2.createRadialGradient(0, -26, 8, 0, -26, 100);
+      halo.addColorStop(0, 'rgba(255, 60, 40, 0.30)');
+      halo.addColorStop(1, 'rgba(255, 60, 40, 0)');
+      ctx2.fillStyle = halo;
+      ctx2.beginPath();
+      ctx2.arc(0, -26, 100, 0, TAU);
+      ctx2.fill();
+      ctx2.restore();
+    }
     ctx2.fillStyle = 'rgba(0,0,0,0.4)';
     ctx2.beginPath();
     ctx2.ellipse(0, 8, 38, 11, 0, 0, TAU);
@@ -1097,11 +1111,11 @@ export function createRenderer(canvas) {
         ctx2.fill();
         ctx2.restore();
       } else if (pt.kind === 'rain') {
-        ctx2.strokeStyle = `rgba(170, 200, 255, ${a * 0.55})`;
-        ctx2.lineWidth = 1.6;
+        ctx2.strokeStyle = `rgba(170, 200, 255, ${a * 0.8})`;
+        ctx2.lineWidth = 2.4;
         ctx2.beginPath();
         ctx2.moveTo(sx, sy);
-        ctx2.lineTo(sx - 3, sy - pt.size * 3.2);
+        ctx2.lineTo(sx - 4, sy - pt.size * 5);
         ctx2.stroke();
       } else if (pt.kind === 'crystal') {
         ctx2.save();
@@ -1290,7 +1304,9 @@ export function createRenderer(canvas) {
     const entries = state.log.slice(-4);
     let ly = y + 48;
     for (const entry of entries) {
-      const line = `${entry.stamp}: ${entry.text}`;
+      // The text already opens with its own "Day N —" / "Night N —" stamp,
+      // so prefixing the stamp again would read "Day 1: Day 1 — …".
+      const line = entry.text;
       const shown = line.length > 40 ? line.slice(0, 37) + '…' : line;
       text(ctx, shown, 26, ly, 11, '#c8d4e2', 'left');
       ly += 16;
@@ -1330,7 +1346,7 @@ export function createRenderer(canvas) {
     const left = state.phase === 'day'
       ? `🌙 Night falls in ${Math.max(0, Math.ceil(DAY_LENGTH - state.phaseTime))}s`
       : `☀️ Dawn in ${Math.max(0, Math.ceil(NIGHT_LENGTH - state.phaseTime))}s`;
-    text(ctx, left, 139, y + 228, 11, state.phase === 'day' ? '#9fc4ff' : '#ffd23e', 'center');
+    text(ctx, left, 139, y + 224, 11, state.phase === 'day' ? '#9fc4ff' : '#ffd23e', 'center');
   }
 
   function drawRightPanel(state, mouseWorld) {

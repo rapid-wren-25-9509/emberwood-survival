@@ -194,7 +194,7 @@ export function stageShot(name, world) {
     // Night 2 storm: rain streaks in the air and a lightning flash frozen
     // mid-strike, so the cover reads as a storm night at a glance.
     state.weather = { kind: 'rain', lightningIn: 8, flash: 0.2 };
-    for (let i = 0; i < 60; i += 1) {
+    for (let i = 0; i < 120; i += 1) {
       state.particles.push({
         kind: 'rain',
         x: state.camera.x + (Math.random() - 0.5) * 1400,
