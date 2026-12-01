@@ -75,6 +75,37 @@ export const BEAR = {
   spawnCap: 3,
 };
 
+/** The alpha wolf: the pack leader, from night 3. Faster than any wolf, tough,
+ * and it does NOT fear the fire — it leads the pack straight at the ranger. */
+export const ALPHA = {
+  radius: 30,
+  speed: 168,
+  speedPerNight: 6,
+  maxSpeed: 195,
+  health: 190,
+  healthPerNight: 20,
+  biteDamage: 14,
+  biteCooldown: 1.0,
+  firstNight: 3,
+  spawnCap: 2,
+};
+
+/** Snakes: small, fast, hard to spot in the dark den — and their bite poisons. */
+export const SNAKE = {
+  radius: 14,
+  speed: 98,
+  speedPerNight: 5,
+  maxSpeed: 125,
+  health: 40,
+  healthPerNight: 8,
+  biteDamage: 6,
+  biteCooldown: 1.4,
+  poisonSeconds: 6,
+  poisonDps: 2.5,
+  spawnPerNight: 2,
+  spawnCap: 6,
+};
+
 /** Weather: nights from night 2 can turn stormy — rain streaks, lightning
  * flashes, and the cold bites harder while the storm lasts. */
 export const WEATHER = {
@@ -95,6 +126,9 @@ export const FIRE = {
   warmthRadius: 300,
 };
 
+/** The build menu order: number keys 1-9 select entries 1-9, 0 selects entry 10. */
+export const BUILD_ORDER = ['campfire', 'wall', 'trap', 'signal', 'torch', 'garden', 'furnace', 'spikewall', 'medtent', 'herbgarden'];
+
 export const BUILD = {
   campfire: { name: 'Campfire', key: '1', wood: 5, stone: 3, radius: 34 },
   wall: { name: 'Wall', key: '2', wood: 3, stone: 0, radius: 30 },
@@ -106,6 +140,12 @@ export const BUILD = {
   garden: { name: 'Berry Garden', key: '6', wood: 4, stone: 0, berries: 2, radius: 30 },
   /** A permanent heat source: keeps you warm nearby, no fuel needed. */
   furnace: { name: 'Stone Furnace', key: '7', wood: 0, stone: 5, crystal: 2, radius: 32 },
+  /** A wall with sharpened stakes: blocks enemies like a wall and wounds them. */
+  spikewall: { name: 'Spike Wall', key: '8', wood: 2, stone: 0, flint: 2, radius: 30 },
+  /** A healing tent: standing near it mends your wounds, day or night. */
+  medtent: { name: 'Medic Tent', key: '9', wood: 2, stone: 0, herbs: 2, honey: 1, radius: 30 },
+  /** Grows herbs on its own — harvests itself into your pack over time. */
+  herbgarden: { name: 'Herb Garden', key: '0', wood: 3, stone: 0, crystal: 1, radius: 30 },
 };
 
 export const RESOURCE = {
@@ -115,6 +155,8 @@ export const RESOURCE = {
   herbYields: 3,
   mushroomYields: 3,
   crystalYields: 2,
+  flintYields: 3,
+  honeyYields: 2,
   respawnSeconds: 45,
 };
 
@@ -134,6 +176,8 @@ export const SIDE_MISSIONS = [
   { id: 'build3', text: 'Build 3 structures', target: 3 },
   { id: 'mushrooms10', text: 'Gather 10 mushrooms', target: 10 },
   { id: 'bears2', text: 'Defeat 2 bears', target: 2 },
+  { id: 'alphas2', text: 'Defeat 2 alpha wolves', target: 2 },
+  { id: 'snakes6', text: 'Defeat 6 snakes', target: 6 },
 ];
 
 export const PALETTE = {
@@ -159,6 +203,13 @@ export const PALETTE = {
   wolfDark: '#232a33',
   bearBrown: '#5d3f24',
   bearDark: '#3a2716',
+  alphaDark: '#232a33',
+  alphaGrey: '#3d4550',
+  alphaRed: '#ff4a3a',
+  snakeGreen: '#5d8a3a',
+  snakeDark: '#33511f',
+  flintOrange: '#e08a3a',
+  honeyGold: '#f2b234',
   crystalPurple: '#c9a7ff',
   mushroomRed: '#d94f3d',
 };

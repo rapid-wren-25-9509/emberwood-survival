@@ -112,8 +112,8 @@ function runGame() {
     if (action === ACTION_FEED) pendingActions.feed = true;
     if (action === ACTION_SWING) pendingActions.swing = true;
     // Build selection fires on the keydown itself: a quick tap must not be
-    // missed between animation frames.
-    if (action === ACTION_BUILD_SELECT) pendingActions.buildSelect = Number(code.slice(5));
+    // missed between animation frames. Digit0 selects build 10.
+    if (action === ACTION_BUILD_SELECT) pendingActions.buildSelect = code === 'Digit0' ? 10 : Number(code.slice(5));
   });
 
   // Mouse clicks are polled each frame.

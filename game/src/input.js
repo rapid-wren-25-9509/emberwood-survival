@@ -28,6 +28,9 @@ export function createInput(canvas, onPress) {
     Digit5: ACTION_BUILD_SELECT,
     Digit6: ACTION_BUILD_SELECT,
     Digit7: ACTION_BUILD_SELECT,
+    Digit8: ACTION_BUILD_SELECT,
+    Digit9: ACTION_BUILD_SELECT,
+    Digit0: ACTION_BUILD_SELECT,
   };
 
   function logicalPosition(event) {

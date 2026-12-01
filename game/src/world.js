@@ -2,7 +2,7 @@
 // clock, meters, wolves, gathering, building, missions and particles. The renderer
 // only paints this state; nothing here touches the canvas.
 
-import { BEAR, BUILD, DAY_LENGTH, FIRE, METERS, MISSIONS, NIGHT_LENGTH, NIGHTS_TO_WIN, PLAYER, RESOURCE, SIDE_MISSIONS, WEATHER, WOLF, WORLD } from './config.js';
+import { ALPHA, BEAR, BUILD, BUILD_ORDER, DAY_LENGTH, FIRE, METERS, MISSIONS, NIGHT_LENGTH, NIGHTS_TO_WIN, PLAYER, RESOURCE, SIDE_MISSIONS, SNAKE, WEATHER, WOLF, WORLD } from './config.js';
 import { createRandom, randomInt, randomPick } from './random.js';
 
 export const EVENT_NONE = 0;
@@ -101,6 +101,22 @@ function generateWorld(rng) {
     if (distance(p.x, p.y, startX, startY) < 200) continue;
     resources.push({ kind: 'crystal', x: p.x, y: p.y, size: randomPick(rng, [0.9, 1.1, 1.3]), yields: RESOURCE.crystalYields, maxYields: RESOURCE.crystalYields, shape: randomInt(rng, 0, 1), hue: 0, respawnIn: 0, sway: 0, zone });
   }
+  // Flint shards chip off the rocks and the den floor — sharp, orange, useful.
+  for (let i = 0; i < 18; i += 1) {
+    const p = randomPointInWorld(rng, 70);
+    const zone = zoneAt(p.x, p.y);
+    if (zone !== 'rocks' && zone !== 'den' && rng() < 0.6) continue;
+    if (distance(p.x, p.y, startX, startY) < 200) continue;
+    resources.push({ kind: 'flint', x: p.x, y: p.y, size: randomPick(rng, [0.9, 1.1, 1.3]), yields: RESOURCE.flintYields, maxYields: RESOURCE.flintYields, shape: randomInt(rng, 0, 1), hue: 0, respawnIn: 0, sway: 0, zone });
+  }
+  // Beehives hang in the grove and the forest — honey is food and medicine.
+  for (let i = 0; i < 12; i += 1) {
+    const p = randomPointInWorld(rng, 70);
+    const zone = zoneAt(p.x, p.y);
+    if (zone === 'rocks' && rng() < 0.6) continue;
+    if (distance(p.x, p.y, startX, startY) < 200) continue;
+    resources.push({ kind: 'hive', x: p.x, y: p.y, size: randomPick(rng, [0.9, 1.1, 1.3]), yields: RESOURCE.honeyYields, maxYields: RESOURCE.honeyYields, shape: randomInt(rng, 0, 1), hue: 0, respawnIn: 0, sway: rng() * TAU, zone });
+  }
   // A few starter resources close to the camp, so the first mission is quick.
   const starters = [
     { kind: 'tree', dx: -150, dy: -90 }, { kind: 'tree', dx: 170, dy: -60 },
@@ -108,9 +124,10 @@ function generateWorld(rng) {
     { kind: 'bush', dx: -190, dy: 40 }, { kind: 'bush', dx: 210, dy: 30 },
     { kind: 'herb', dx: 90, dy: -160 },
     { kind: 'mushroom', dx: -240, dy: 90 }, { kind: 'crystal', dx: 260, dy: -110 },
+    { kind: 'flint', dx: 280, dy: 160 }, { kind: 'hive', dx: -290, dy: -140 },
   ];
   for (const s of starters) {
-    const max = s.kind === 'tree' ? RESOURCE.treeYields : s.kind === 'rock' ? RESOURCE.rockYields : s.kind === 'bush' ? RESOURCE.bushYields : s.kind === 'herb' ? RESOURCE.herbYields : s.kind === 'mushroom' ? RESOURCE.mushroomYields : RESOURCE.crystalYields;
+    const max = s.kind === 'tree' ? RESOURCE.treeYields : s.kind === 'rock' ? RESOURCE.rockYields : s.kind === 'bush' ? RESOURCE.bushYields : s.kind === 'herb' ? RESOURCE.herbYields : s.kind === 'mushroom' ? RESOURCE.mushroomYields : s.kind === 'flint' ? RESOURCE.flintYields : s.kind === 'hive' ? RESOURCE.honeyYields : RESOURCE.crystalYields;
     resources.push({ kind: s.kind, x: startX + s.dx, y: startY + s.dy, size: 1.1, yields: max, maxYields: max, shape: 0, hue: 0, respawnIn: 0, sway: rng() * TAU, zone: 'forest' });
   }
   // Camp props: the ranger's tent, supply crates and torch posts ring the
@@ -158,13 +175,15 @@ export function createWorld(seed) {
     player: {
       x: WORLD.width / 2, y: WORLD.height / 2 + 40,
       facing: 1, moving: false, swingTimer: 0, swingAngle: 0,
-      hurtTimer: 0, gatherTimer: 0, walkPhase: 0,
+      hurtTimer: 0, gatherTimer: 0, walkPhase: 0, poisonTimer: 0,
       health: METERS.maxHealth, hunger: METERS.maxHunger, warmth: METERS.maxWarmth,
     },
-    inventory: { wood: 0, stone: 0, berries: 3, herbs: 1, torch: 0, mushroom: 0, crystal: 0 },
+    inventory: { wood: 0, stone: 0, berries: 3, herbs: 1, torch: 0, mushroom: 0, crystal: 0, flint: 0, honey: 0 },
     structures: [],
     wolves: [],
     bears: [],
+    alphas: [],
+    snakes: [],
     weather: { kind: 'clear', lightningIn: 8, flash: 0 },
     particles: [],
     floaters: [],
@@ -174,7 +193,9 @@ export function createWorld(seed) {
     score: 0,
     wolvesDefeated: 0,
     bearsDefeated: 0,
-    gathered: { wood: 0, stone: 0, berries: 0, herbs: 0, mushroom: 0, crystal: 0 },
+    alphasDefeated: 0,
+    snakesDefeated: 0,
+    gathered: { wood: 0, stone: 0, berries: 0, herbs: 0, mushroom: 0, crystal: 0, flint: 0, honey: 0 },
     builtCount: 0,
     missions: MISSIONS.map((m) => ({ ...m, done: false, progress: 0 })),
     sideMissions: SIDE_MISSIONS.map((m) => ({ ...m, done: false, progress: 0 })),
@@ -194,7 +215,7 @@ export function createWorld(seed) {
     gatherTarget: null,
     fireFuel: 0,
     camera: { x: WORLD.width / 2, y: WORLD.height / 2 + 40 },
-    stats: { daysSurvived: 0, wolves: 0, bears: 0, gathered: 0, built: 0, nights: 0 },
+    stats: { daysSurvived: 0, wolves: 0, bears: 0, alphas: 0, snakes: 0, gathered: 0, built: 0, nights: 0 },
     best: 0,
   };
   logEvent(state, 'Day 1 — you wake in Emberwood, axe in hand.');
@@ -302,18 +323,19 @@ function gather(state) {
   const p = state.player;
   p.gatherTimer = PLAYER.gatherCooldown;
   p.facing = target.x >= p.x ? 1 : -1;
-  const names = { tree: 'wood', rock: 'stone', bush: 'berries', herb: 'herbs', mushroom: 'mushroom', crystal: 'crystal' };
+  const names = { tree: 'wood', rock: 'stone', bush: 'berries', herb: 'herbs', mushroom: 'mushroom', crystal: 'crystal', flint: 'flint', hive: 'honey' };
   const got = names[target.kind];
   target.yields -= 1;
   state.inventory[got] += 1;
   state.gathered[got] += 1;
   state.stats.gathered += 1;
-  addScore(state, got === 'wood' || got === 'stone' ? 10 : got === 'crystal' ? 15 : 8);
-  const labels = { wood: '+1 WOOD', stone: '+1 STONE', berries: '+1 BERRY', herbs: '+1 HERB', mushroom: '+1 MUSHROOM', crystal: '+1 CRYSTAL' };
+  addScore(state, got === 'wood' || got === 'stone' ? 10 : got === 'crystal' ? 15 : got === 'flint' ? 12 : 8);
+  const labels = { wood: '+1 WOOD', stone: '+1 STONE', berries: '+1 BERRY', herbs: '+1 HERB', mushroom: '+1 MUSHROOM', crystal: '+1 CRYSTAL', flint: '+1 FLINT', honey: '+1 HONEY' };
   addFloater(state, target.x, target.y - 30, labels[got], '#ffd23e');
   if (target.kind === 'tree') { spawnParticles(state, target.x, target.y, 'leaf', 8); }
   else if (target.kind === 'rock') { spawnParticles(state, target.x, target.y, 'chip', 6); }
   else if (target.kind === 'crystal') { spawnParticles(state, target.x, target.y, 'crystal', 8); }
+  else if (target.kind === 'flint') { spawnParticles(state, target.x, target.y, 'chip', 8); }
   else { spawnParticles(state, target.x, target.y, 'sparkle', 6); }
   if (target.yields <= 0) {
     target.respawnIn = RESOURCE.respawnSeconds;
@@ -339,7 +361,7 @@ function gather(state) {
   return true;
 }
 
-/** Q eats: berries first (hunger), mushrooms when out of berries (heals). */
+/** Q eats: berries first (hunger), mushrooms when out of berries (heals), honey last. */
 function eatBerry(state) {
   const p = state.player;
   if (state.inventory.berries > 0) {
@@ -358,7 +380,15 @@ function eatBerry(state) {
     spawnParticles(state, p.x, p.y - 20, 'sparkle', 6);
     return;
   }
-  showToast(state, 'Nothing to eat — pick berries or mushrooms!');
+  if (state.inventory.honey > 0) {
+    state.inventory.honey -= 1;
+    p.hunger = clamp(p.hunger + 24, 0, METERS.maxHunger);
+    p.health = clamp(p.health + 8, 0, METERS.maxHealth);
+    addFloater(state, p.x, p.y - 60, '+HONEY', '#f2b234');
+    spawnParticles(state, p.x, p.y - 20, 'sparkle', 6);
+    return;
+  }
+  showToast(state, 'Nothing to eat — pick berries, mushrooms or honey!');
 }
 
 function feedFire(state) {
@@ -374,14 +404,15 @@ function feedFire(state) {
   spawnParticles(state, target.x, target.y - 10, 'ember', 10);
 }
 
-const BUILD_ORDER = ['campfire', 'wall', 'trap', 'signal', 'torch', 'garden', 'furnace'];
-
 function costText(cost) {
   const parts = [];
   if (cost.wood) parts.push(`${cost.wood} wood`);
   if (cost.stone) parts.push(`${cost.stone} stone`);
   if (cost.crystal) parts.push(`${cost.crystal} crystal`);
   if (cost.berries) parts.push(`${cost.berries} berries`);
+  if (cost.flint) parts.push(`${cost.flint} flint`);
+  if (cost.herbs) parts.push(`${cost.herbs} herbs`);
+  if (cost.honey) parts.push(`${cost.honey} honey`);
   return parts.join(' + ');
 }
 
@@ -390,7 +421,10 @@ function canAfford(state, kind) {
   return (state.inventory.wood ?? 0) >= (cost.wood ?? 0)
     && (state.inventory.stone ?? 0) >= (cost.stone ?? 0)
     && (state.inventory.crystal ?? 0) >= (cost.crystal ?? 0)
-    && (state.inventory.berries ?? 0) >= (cost.berries ?? 0);
+    && (state.inventory.berries ?? 0) >= (cost.berries ?? 0)
+    && (state.inventory.flint ?? 0) >= (cost.flint ?? 0)
+    && (state.inventory.herbs ?? 0) >= (cost.herbs ?? 0)
+    && (state.inventory.honey ?? 0) >= (cost.honey ?? 0);
 }
 
 function payCost(state, kind) {
@@ -399,6 +433,9 @@ function payCost(state, kind) {
   if (cost.stone) state.inventory.stone -= cost.stone;
   if (cost.crystal) state.inventory.crystal -= cost.crystal;
   if (cost.berries) state.inventory.berries -= cost.berries;
+  if (cost.flint) state.inventory.flint -= cost.flint;
+  if (cost.herbs) state.inventory.herbs -= cost.herbs;
+  if (cost.honey) state.inventory.honey -= cost.honey;
 }
 
 function buildAt(state, kind, x, y) {
@@ -426,11 +463,11 @@ function buildAt(state, kind, x, y) {
     }
   }
   payCost(state, kind);
-  const structure = { kind, x, y, fuel: kind === 'campfire' || kind === 'signal' ? FIRE.startFuel : 0, health: kind === 'wall' ? 120 : 60, builtAt: state.time, timer: 0 };
+  const structure = { kind, x, y, fuel: kind === 'campfire' || kind === 'signal' ? FIRE.startFuel : 0, health: kind === 'wall' || kind === 'spikewall' ? 120 : 60, builtAt: state.time, timer: 0 };
   state.structures.push(structure);
   state.builtCount += 1;
   state.stats.built += 1;
-  addScore(state, kind === 'signal' ? 300 : kind === 'campfire' ? 120 : kind === 'furnace' ? 150 : kind === 'garden' ? 100 : 60);
+  addScore(state, kind === 'signal' ? 300 : kind === 'campfire' ? 120 : kind === 'furnace' ? 150 : kind === 'medtent' ? 150 : kind === 'garden' ? 100 : kind === 'spikewall' ? 100 : kind === 'herbgarden' ? 100 : 60);
   addFloater(state, x, y - 46, `${cost.name.toUpperCase()} BUILT!`, '#7be495');
   spawnParticles(state, x, y, 'sparkle', 14);
   logEvent(state, `Built a ${cost.name}.`);
@@ -450,15 +487,37 @@ function buildAt(state, kind, x, y) {
   return true;
 }
 
-/** Every enemy on the field, wolves and bears alike. */
+/** Every enemy on the field, wolves, bears, alphas and snakes alike. */
 function allEnemies(state) {
-  return state.wolves.concat(state.bears);
+  return state.wolves.concat(state.bears, state.alphas, state.snakes);
 }
 
 /** Score, floaters and side quests when an enemy goes down. */
 function killEnemy(state, e) {
   e.dead = true;
-  if (e.kind === 'bear') {
+  if (e.kind === 'alpha') {
+    state.alphasDefeated += 1;
+    state.stats.alphas += 1;
+    addScore(state, 100);
+    addFloater(state, e.x, e.y - 64, 'ALPHA DOWN! +100', '#ffd23e');
+    spawnParticles(state, e.x, e.y, 'hit', 22);
+    logEvent(state, 'You drove off the alpha wolf with your axe.');
+    if (!state.sideMissions[5].done) {
+      state.sideMissions[5].progress = Math.min(state.alphasDefeated, 2);
+      if (state.alphasDefeated >= 2) completeSideMission(state, 5, 180);
+    }
+  } else if (e.kind === 'snake') {
+    state.snakesDefeated += 1;
+    state.stats.snakes += 1;
+    addScore(state, 30);
+    addFloater(state, e.x, e.y - 40, 'SNAKE DOWN! +30', '#ffd23e');
+    spawnParticles(state, e.x, e.y, 'hit', 10);
+    logEvent(state, 'You cut down a snake before it could strike.');
+    if (!state.sideMissions[6].done) {
+      state.sideMissions[6].progress = Math.min(state.snakesDefeated, 6);
+      if (state.snakesDefeated >= 6) completeSideMission(state, 6, 120);
+    }
+  } else if (e.kind === 'bear') {
     state.bearsDefeated += 1;
     state.stats.bears += 1;
     addScore(state, 150);
@@ -555,6 +614,55 @@ function spawnBears(state) {
   return count;
 }
 
+/** Alpha wolves from night 3: one, then one more every two nights, max two.
+ * The pack leader is fast, tough and bold — it ignores the fire. */
+function spawnAlphas(state) {
+  const night = state.nightCount;
+  if (night < ALPHA.firstNight) return 0;
+  const count = Math.min(1 + Math.floor((night - ALPHA.firstNight) / 2), ALPHA.spawnCap);
+  const p = state.player;
+  for (let i = 0; i < count; i += 1) {
+    const angle = Math.random() * TAU;
+    const radius = 680 + Math.random() * 220;
+    const x = clamp(p.x + Math.cos(angle) * radius, 80, WORLD.width - 80);
+    const y = clamp(p.y + Math.sin(angle) * radius, 80, WORLD.height - 80);
+    state.alphas.push({
+      kind: 'alpha', x, y,
+      health: ALPHA.health + ALPHA.healthPerNight * (night - ALPHA.firstNight),
+      maxHealth: ALPHA.health + ALPHA.healthPerNight * (night - ALPHA.firstNight),
+      speed: Math.min(ALPHA.speed + ALPHA.speedPerNight * (night - ALPHA.firstNight), ALPHA.maxSpeed),
+      biteTimer: 0, flash: 0, knockX: 0, knockY: 0, dead: false,
+      howl: 0.6 + Math.random(), phase: Math.random() * TAU, state: 'hunt',
+    });
+  }
+  logEvent(state, `An alpha wolf leads the pack — faster, tougher, fearless.`);
+  return count;
+}
+
+/** Snakes slither out of the den every night: small, quick, and their bite poisons. */
+function spawnSnakes(state) {
+  const night = state.nightCount;
+  const count = Math.min(SNAKE.spawnPerNight + night, SNAKE.spawnCap);
+  const p = state.player;
+  for (let i = 0; i < count; i += 1) {
+    const angle = Math.random() * TAU;
+    const radius = 520 + Math.random() * 260;
+    const x = clamp(p.x + Math.cos(angle) * radius, 60, WORLD.width - 60);
+    // Snakes come from the southern den.
+    const y = clamp(Math.max(p.y + Math.sin(angle) * radius, WORLD.height * 0.62), 60, WORLD.height - 60);
+    state.snakes.push({
+      kind: 'snake', x, y,
+      health: SNAKE.health + SNAKE.healthPerNight * (night - 1),
+      maxHealth: SNAKE.health + SNAKE.healthPerNight * (night - 1),
+      speed: Math.min(SNAKE.speed + SNAKE.speedPerNight * (night - 1), SNAKE.maxSpeed),
+      biteTimer: 0, flash: 0, knockX: 0, knockY: 0, dead: false,
+      howl: 0, phase: Math.random() * TAU, state: 'hunt',
+    });
+  }
+  logEvent(state, `${count} snakes slither out of the den...`);
+  return count;
+}
+
 function startNight(state) {
   state.phase = 'night';
   state.phaseTime = 0;
@@ -569,8 +677,12 @@ function startNight(state) {
   };
   spawnWolves(state);
   const bears = spawnBears(state);
+  const alphas = spawnAlphas(state);
+  const snakes = spawnSnakes(state);
   if (stormy) showBanner(state, 'STORM COMING!', `Night ${night} — rain and lightning. The cold bites harder!`, 3.6);
   else if (bears > 0) showBanner(state, 'BEAR ATTACK!', `Night ${night} — a bear crashes through the dark!`, 3.6);
+  else if (alphas > 0) showBanner(state, 'ALPHA WOLF!', `Night ${night} — the pack leader hunts with the wolves!`, 3.6);
+  else if (snakes > 0) showBanner(state, 'SNAKES IN THE DARK!', `Night ${night} — watch the grass. Their bite poisons!`, 3.6);
   else showBanner(state, 'NIGHT FALLS!', `Night ${night} — wolves are hunting. Keep the fire lit!`, 3.4);
   logEvent(state, `Night ${night} falls over Emberwood.${stormy ? ' A storm rolls in.' : ''}`);
 }
@@ -583,6 +695,8 @@ function startDay(state) {
   state.stats.nights = state.nightCount;
   state.wolves = [];
   state.bears = [];
+  state.alphas = [];
+  state.snakes = [];
   state.threat = 0;
   state.weather = { kind: 'clear', lightningIn: 8, flash: 0 };
   if (state.day > NIGHTS_TO_WIN + 1) return;
@@ -627,15 +741,17 @@ function finishGame(state, won) {
   }
 }
 
-/** One enemy's step: chase, flee fire (wolves only), traps, walls, bite.
+/** One enemy's step: chase, flee fire (wolves and snakes only), traps, walls, bite.
  * Returns true if the ranger died from this enemy's bite. */
 function updateEnemy(state, e, dt, litFires) {
   if (e.dead) return false;
   const p = state.player;
   const isBear = e.kind === 'bear';
-  const radius = isBear ? BEAR.radius : WOLF.radius;
-  const biteDamage = isBear ? BEAR.biteDamage : WOLF.biteDamage;
-  const biteCooldown = isBear ? BEAR.biteCooldown : WOLF.biteCooldown;
+  const isAlpha = e.kind === 'alpha';
+  const isSnake = e.kind === 'snake';
+  const radius = isBear ? BEAR.radius : isAlpha ? ALPHA.radius : isSnake ? SNAKE.radius : WOLF.radius;
+  const biteDamage = isBear ? BEAR.biteDamage : isAlpha ? ALPHA.biteDamage : isSnake ? SNAKE.biteDamage : WOLF.biteDamage;
+  const biteCooldown = isBear ? BEAR.biteCooldown : isAlpha ? ALPHA.biteCooldown : isSnake ? SNAKE.biteCooldown : WOLF.biteCooldown;
   if (e.flash > 0) e.flash -= dt;
   if (e.biteTimer > 0) e.biteTimer -= dt;
   if (e.howl > 0) e.howl -= dt;
@@ -644,10 +760,10 @@ function updateEnemy(state, e, dt, litFires) {
   e.knockX *= 0.86;
   e.knockY *= 0.86;
   const dPlayer = distance(e.x, e.y, p.x, p.y);
-  // A lit fire pushes wolves back unless they are already close and hungry.
-  // Bears do NOT fear the fire — they walk straight through the camp.
+  // A lit fire pushes wolves and snakes back unless they are already close and
+  // hungry. Bears and alphas do NOT fear the fire — they walk straight through.
   let flee = false;
-  if (!isBear) {
+  if (!isBear && !isAlpha) {
     for (const f of litFires) {
       if (distance(e.x, e.y, f.x, f.y) < WOLF.fireAvoidRadius && dPlayer > 130) { flee = true; break; }
     }
@@ -666,41 +782,48 @@ function updateEnemy(state, e, dt, litFires) {
   e.x += (dx / dl) * speed * dt;
   e.y += (dy / dl) * speed * dt;
   e.facing = dx >= 0 ? 1 : -1;
-  // Spike traps bite back.
+  // Spike traps and spike walls bite back.
   for (const s of state.structures) {
-    if (s.kind !== 'trap') continue;
+    if (s.kind !== 'trap' && s.kind !== 'spikewall') continue;
     if (distance(e.x, e.y, s.x, s.y) < 44) {
       e.health -= 26 * dt * 4;
       if (Math.random() < dt * 6) spawnParticles(state, e.x, e.y, 'hit', 3);
       if (e.health <= 0 && !e.dead) {
         killEnemy(state, e);
-        logEvent(state, isBear ? 'A spike trap finished a bear.' : 'A spike trap finished a wolf.');
+        logEvent(state, isBear ? 'A spike trap finished a bear.' : isAlpha ? 'A spike trap finished the alpha.' : isSnake ? 'A spike trap finished a snake.' : 'A spike trap finished a wolf.');
       }
     }
   }
-  // Walls slow enemies down (they chew through them; bears much faster).
+  // Walls and spike walls slow enemies down (they chew through them; bears
+  // much faster, alphas faster than wolves).
   for (const s of state.structures) {
-    if (s.kind !== 'wall') continue;
+    if (s.kind !== 'wall' && s.kind !== 'spikewall') continue;
     const d = distance(e.x, e.y, s.x, s.y);
     if (d < 48 && d > 0.01) {
       e.x = s.x + ((e.x - s.x) / d) * 48;
       e.y = s.y + ((e.y - s.y) / d) * 48;
-      s.health -= (isBear ? 40 : 14) * dt;
+      s.health -= (isBear ? 40 : isAlpha ? 20 : 14) * dt;
       if (s.health <= 0) {
         s.broken = true;
         addFloater(state, s.x, s.y - 40, 'WALL BROKEN!', '#ff8a7a');
-        logEvent(state, isBear ? 'A bear smashed through a wall!' : 'Wolves smashed through a wall!');
+        logEvent(state, isBear ? 'A bear smashed through a wall!' : isAlpha ? 'The alpha smashed through a wall!' : 'Wolves smashed through a wall!');
       }
     }
   }
-  // Bite when close.
+  // Bite when close. A snake's bite poisons the ranger for a few seconds.
   if (dPlayer < PLAYER.radius + radius + 6 && e.biteTimer <= 0 && p.hurtTimer <= 0) {
     p.health = clamp(p.health - biteDamage, 0, METERS.maxHealth);
     p.hurtTimer = 0.7;
     e.biteTimer = biteCooldown;
     addFloater(state, p.x, p.y - 62, `-${biteDamage}`, '#ff5a4e');
     spawnParticles(state, p.x, p.y - 10, 'hit', 10);
-    logEvent(state, isBear ? 'A bear mauled you!' : 'A wolf bit you!');
+    if (isSnake) {
+      p.poisonTimer = SNAKE.poisonSeconds;
+      addFloater(state, p.x, p.y - 84, 'POISONED!', '#7be495');
+      logEvent(state, 'A snake bit you — poisoned!');
+    } else {
+      logEvent(state, isBear ? 'A bear mauled you!' : isAlpha ? 'The alpha wolf mauled you!' : 'A wolf bit you!');
+    }
     if (p.health <= 0) {
       p.health = 0;
       finishGame(state, false);
@@ -738,9 +861,9 @@ export function stepWorld(world, dt, move, actions) {
     p.walkPhase += dt * 11;
     if (Math.abs(nx) > 0.1) p.facing = nx >= 0 ? 1 : -1;
   }
-  // Walls block the ranger too (soft push-out).
+  // Walls and spike walls block the ranger too (soft push-out).
   for (const s of state.structures) {
-    if (s.kind !== 'wall') continue;
+    if (s.kind !== 'wall' && s.kind !== 'spikewall') continue;
     const d = distance(p.x, p.y, s.x, s.y);
     if (d < 46 && d > 0.01) {
       p.x = s.x + ((p.x - s.x) / d) * 46;
@@ -765,6 +888,19 @@ export function stepWorld(world, dt, move, actions) {
   if (p.hunger <= 0) p.health -= METERS.healthStarvePerSecond * dt;
   if (p.warmth <= 0) p.health -= METERS.healthFreezePerSecond * dt;
   if (p.hunger > 40 && p.warmth > 40 && p.health > 0) p.health = clamp(p.health + METERS.healthRegenPerSecond * dt, 0, METERS.maxHealth);
+  // A Medic Tent mends wounds nearby, even on a hard night.
+  let nearMedtent = false;
+  for (const s of state.structures) {
+    if (s.kind === 'medtent' && distance(p.x, p.y, s.x, s.y) < 170) { nearMedtent = true; break; }
+  }
+  if (nearMedtent && p.health > 0) p.health = clamp(p.health + 6 * dt, 0, METERS.maxHealth);
+  // Snake poison drains health until it wears off.
+  if (p.poisonTimer > 0) {
+    p.poisonTimer -= dt;
+    p.health = clamp(p.health - SNAKE.poisonDps * dt, 0, METERS.maxHealth);
+    if (Math.random() < dt * 4) spawnParticles(state, p.x, p.y - 20, 'poison', 2);
+    if (p.poisonTimer <= 0) logEvent(state, 'The poison wears off.');
+  }
   if (p.health <= 0) {
     p.health = 0;
     finishGame(state, false);
@@ -795,7 +931,7 @@ export function stepWorld(world, dt, move, actions) {
   if (actions.eat) eatBerry(state);
   if (actions.feed) feedFire(state);
   if (actions.swing) swingAxe(state);
-  if (actions.buildSelect >= 1 && actions.buildSelect <= 7) {
+  if (actions.buildSelect >= 1 && actions.buildSelect <= 10) {
     state.selectedBuild = state.selectedBuild === actions.buildSelect ? 0 : actions.buildSelect;
   }
   if (actions.place && state.selectedBuild >= 1) {
@@ -813,27 +949,38 @@ export function stepWorld(world, dt, move, actions) {
     }
   }
 
-  // --- Enemies: wolves hunt the ranger and fear the fire; bears ignore the
-  // fire, smash walls faster and hit much harder. Both die on spike traps. ---
+  // --- Enemies: wolves hunt the ranger and fear the fire; bears and alphas
+  // ignore the fire and hit much harder; snakes are small, quick and poison. ---
   const litFires = state.structures.filter((s) => (s.kind === 'campfire' || s.kind === 'signal') && s.fuel > 0);
   let died = false;
   for (const w of state.wolves) { if (updateEnemy(state, w, dt, litFires)) died = true; }
   for (const b of state.bears) { if (updateEnemy(state, b, dt, litFires)) died = true; }
+  for (const a of state.alphas) { if (updateEnemy(state, a, dt, litFires)) died = true; }
+  for (const sn of state.snakes) { if (updateEnemy(state, sn, dt, litFires)) died = true; }
   if (died) return EVENT_OVER;
   state.wolves = state.wolves.filter((w) => !w.dead);
   state.bears = state.bears.filter((b) => !b.dead);
+  state.alphas = state.alphas.filter((a) => !a.dead);
+  state.snakes = state.snakes.filter((sn) => !sn.dead);
   state.structures = state.structures.filter((s) => !s.broken);
-  state.threat = state.wolves.length + state.bears.length;
+  state.threat = state.wolves.length + state.bears.length + state.alphas.length + state.snakes.length;
 
-  // --- Berry Gardens grow a berry into your pack every 25 s. ---
+  // --- Berry Gardens grow a berry into your pack every 25 s; Herb Gardens
+  // grow a herb on the same clock. ---
   for (const s of state.structures) {
-    if (s.kind !== 'garden') continue;
+    if (s.kind !== 'garden' && s.kind !== 'herbgarden') continue;
     s.timer += dt;
     if (s.timer >= 25) {
       s.timer = 0;
-      state.inventory.berries += 1;
-      state.gathered.berries += 1;
-      addFloater(state, s.x, s.y - 46, '+1 BERRY', '#ff7a8a');
+      if (s.kind === 'garden') {
+        state.inventory.berries += 1;
+        state.gathered.berries += 1;
+        addFloater(state, s.x, s.y - 46, '+1 BERRY', '#ff7a8a');
+      } else {
+        state.inventory.herbs += 1;
+        state.gathered.herbs += 1;
+        addFloater(state, s.x, s.y - 46, '+1 HERB', '#7be495');
+      }
       spawnParticles(state, s.x, s.y - 10, 'sparkle', 5);
     }
   }
