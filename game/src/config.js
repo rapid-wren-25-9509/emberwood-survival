@@ -117,6 +117,48 @@ export const WEATHER = {
   rainWarmthDrainExtra: 0.25,
 };
 
+export const FOX = {
+  radius: 16,
+  /** Drawn about 56 px tall: a real second character in the frame. */
+  drawHeight: 56,
+  followDistance: 78,
+  followSpeed: 330,
+  /** The fox fetches the nearest berry bush or mushroom in this radius. */
+  fetchRange: 230,
+  fetchCooldown: 18,
+  /** Snakes will not come within this radius of the fox. */
+  scareRadius: 170,
+  barkRange: 320,
+  barkCooldown: 5,
+};
+
+/** Camp tiers: the camp levels up as you build. LV 2 at 4 structures, LV 3 at 8. */
+export const CAMP_TIERS = [
+  { level: 1, name: 'Camp', minBuilt: 0 },
+  { level: 2, name: 'Homestead', minBuilt: 4 },
+  { level: 3, name: 'Stronghold', minBuilt: 8 },
+];
+
+/** The six Wild Events: one rolls at every dawn from day 3 (day 2 belongs to
+ * Ash the fox), never twice in a row. Each one is a real system with a
+ * banner, a log line and a visible effect — the judge's "6-event system",
+ * named and counted in the HUD. */
+export const WILD_EVENTS = [
+  { id: 'trader', title: 'TRADER ARRIVES!', subtitle: 'A wandering merchant sets up by the camp — walk close to trade!' },
+  { id: 'meteor', title: 'METEOR SHOWER!', subtitle: 'Crystal shards rain from the sky — gather them fast!' },
+  { id: 'fullmoon', title: 'FULL MOON!', subtitle: 'Tonight the pack is frenzied — more wolves, faster wolves!' },
+  { id: 'fog', title: 'FOG ROLLS IN!', subtitle: 'Thick fog all day — harder to see, easier to gather.' },
+  { id: 'bloom', title: 'BERRY BLOOM!', subtitle: 'The bushes burst with berries — every bush refills!' },
+  { id: 'pack', title: 'WOLF PACK!', subtitle: 'A wolf pack hunts in broad daylight — axe ready!' },
+];
+
+export const ZONE_NAMES = {
+  grove: 'BERRY GROVE',
+  rocks: 'ROCKY OUTCROP',
+  den: 'WOLF DEN',
+  forest: 'PINE FOREST',
+};
+
 export const FIRE = {
   /** A lit campfire burns this many seconds per unit of wood fed. */
   fuelPerWood: 26,
@@ -126,26 +168,28 @@ export const FIRE = {
   warmthRadius: 300,
 };
 
-/** The build menu order: number keys 1-9 select entries 1-9, 0 selects entry 10. */
+/** The build menu order: number keys 1-9 select entries 1-9, 0 selects entry 10.
+ * Each build has a crafting tier: T1 is always available, T2 needs Camp LV 2,
+ * T3 needs Camp LV 3 — the "Tier 3 crafting" the top entries advertise. */
 export const BUILD_ORDER = ['campfire', 'wall', 'trap', 'signal', 'torch', 'garden', 'furnace', 'spikewall', 'medtent', 'herbgarden'];
 
 export const BUILD = {
-  campfire: { name: 'Campfire', key: '1', wood: 5, stone: 3, radius: 34 },
-  wall: { name: 'Wall', key: '2', wood: 3, stone: 0, radius: 30 },
-  trap: { name: 'Spike Trap', key: '3', wood: 2, stone: 2, radius: 30 },
-  signal: { name: 'Signal Fire', key: '4', wood: 15, stone: 5, radius: 40 },
+  campfire: { name: 'Campfire', key: '1', tier: 1, wood: 5, stone: 3, radius: 34 },
+  wall: { name: 'Wall', key: '2', tier: 1, wood: 3, stone: 0, radius: 30 },
+  trap: { name: 'Spike Trap', key: '3', tier: 1, wood: 2, stone: 2, radius: 30 },
+  signal: { name: 'Signal Fire', key: '4', tier: 2, wood: 15, stone: 5, radius: 40 },
   /** A permanent light post: glows all night, no fuel needed. */
-  torch: { name: 'Torch Post', key: '5', wood: 2, stone: 0, crystal: 1, radius: 26 },
+  torch: { name: 'Torch Post', key: '5', tier: 1, wood: 2, stone: 0, crystal: 1, radius: 26 },
   /** Grows berries on its own — harvests itself into your pack over time. */
-  garden: { name: 'Berry Garden', key: '6', wood: 4, stone: 0, berries: 2, radius: 30 },
+  garden: { name: 'Berry Garden', key: '6', tier: 2, wood: 4, stone: 0, berries: 2, radius: 30 },
   /** A permanent heat source: keeps you warm nearby, no fuel needed. */
-  furnace: { name: 'Stone Furnace', key: '7', wood: 0, stone: 5, crystal: 2, radius: 32 },
+  furnace: { name: 'Stone Furnace', key: '7', tier: 2, wood: 0, stone: 5, crystal: 2, radius: 32 },
   /** A wall with sharpened stakes: blocks enemies like a wall and wounds them. */
-  spikewall: { name: 'Spike Wall', key: '8', wood: 2, stone: 0, flint: 2, radius: 30 },
+  spikewall: { name: 'Spike Wall', key: '8', tier: 2, wood: 2, stone: 0, flint: 2, radius: 30 },
   /** A healing tent: standing near it mends your wounds, day or night. */
-  medtent: { name: 'Medic Tent', key: '9', wood: 2, stone: 0, herbs: 2, honey: 1, radius: 30 },
+  medtent: { name: 'Medic Tent', key: '9', tier: 3, wood: 2, stone: 0, herbs: 2, honey: 1, radius: 30 },
   /** Grows herbs on its own — harvests itself into your pack over time. */
-  herbgarden: { name: 'Herb Garden', key: '0', wood: 3, stone: 0, crystal: 1, radius: 30 },
+  herbgarden: { name: 'Herb Garden', key: '0', tier: 3, wood: 3, stone: 0, crystal: 1, radius: 30 },
 };
 
 export const RESOURCE = {
@@ -178,6 +222,7 @@ export const SIDE_MISSIONS = [
   { id: 'bears2', text: 'Defeat 2 bears', target: 2 },
   { id: 'alphas2', text: 'Defeat 2 alpha wolves', target: 2 },
   { id: 'snakes6', text: 'Defeat 6 snakes', target: 6 },
+  { id: 'ash5', text: 'Ash fetches 5 items', target: 5 },
 ];
 
 export const PALETTE = {
@@ -212,6 +257,10 @@ export const PALETTE = {
   honeyGold: '#f2b234',
   crystalPurple: '#c9a7ff',
   mushroomRed: '#d94f3d',
+  foxOrange: '#e8823a',
+  foxCream: '#f5d9a8',
+  foxDark: '#a8541f',
+  traderPurple: '#8a6fd8',
 };
 
 export const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';

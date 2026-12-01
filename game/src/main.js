@@ -10,7 +10,7 @@ import { BEST_KEY, FIELD, STEP, WORLD } from './config.js';
 import { createAudio } from './audio.js';
 import { ACTION_BUILD_SELECT, ACTION_CONFIRM, ACTION_EAT, ACTION_FEED, ACTION_GATHER, ACTION_PAUSE, ACTION_SWING, createInput } from './input.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_OVER, EVENT_WIN, startRun, stepWorld } from './world.js';
+import { createWorld, debugRollEvent, EVENT_OVER, EVENT_WIN, startRun, stepWorld } from './world.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
 
@@ -27,6 +27,8 @@ const status = document.getElementById('status');
 const world = createWorld(seed);
 // Test hook: lets a play-test (and the player, in the console) read the live state.
 window.__emberwood = world;
+// Test hook: fire a named Wild Event on demand (playtest only).
+window.__emberwood.debugRollEvent = (id) => debugRollEvent(world, id);
 const renderer = createRenderer(canvas);
 const audio = createAudio();
 let screen = SCREEN_TITLE;

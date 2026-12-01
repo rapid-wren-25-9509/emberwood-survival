@@ -2,7 +2,7 @@
 // clock, meters, wolves, gathering, building, missions and particles. The renderer
 // only paints this state; nothing here touches the canvas.
 
-import { ALPHA, BEAR, BUILD, BUILD_ORDER, DAY_LENGTH, FIRE, METERS, MISSIONS, NIGHT_LENGTH, NIGHTS_TO_WIN, PLAYER, RESOURCE, SIDE_MISSIONS, SNAKE, WEATHER, WOLF, WORLD } from './config.js';
+import { ALPHA, BEAR, BUILD, BUILD_ORDER, CAMP_TIERS, DAY_LENGTH, FIRE, FOX, METERS, MISSIONS, NIGHT_LENGTH, NIGHTS_TO_WIN, PLAYER, RESOURCE, SIDE_MISSIONS, SNAKE, WEATHER, WILD_EVENTS, WOLF, WORLD, ZONE_NAMES } from './config.js';
 import { createRandom, randomInt, randomPick } from './random.js';
 
 export const EVENT_NONE = 0;
@@ -33,6 +33,11 @@ function zoneAt(x, y) {
   if (y < WORLD.height * 0.42 && x >= WORLD.width * 0.55) return 'rocks';
   if (y > WORLD.height * 0.68) return 'den';
   return 'forest';
+}
+
+/** The readable name of the zone at a point, for the HUD zone chip. */
+export function zoneNameAt(x, y) {
+  return ZONE_NAMES[zoneAt(x, y)];
 }
 
 /** Build a fresh world from a seed. Resources and decoration are placed once; the player starts by the campfire clearing. */
@@ -184,6 +189,20 @@ export function createWorld(seed) {
     bears: [],
     alphas: [],
     snakes: [],
+    /** ASH the ember fox: null until she joins at dawn of day 2. */
+    fox: null,
+    foxFetched: 0,
+    /** Wild Events that have fired this run, in order (names for the HUD). */
+    events: [],
+    lastEventId: null,
+    /** The wandering trader, while a TRADER event is active during the day. */
+    trader: null,
+    /** Camp tier 1-3, from structures built (4 = LV 2, 8 = LV 3). */
+    campLevel: 1,
+    /** A FULL MOON event arms this; the next night spawns extra, faster wolves. */
+    fullMoon: false,
+    /** A FOG event sets this for the day: fog overlay, wider gather range. */
+    fog: 0,
     weather: { kind: 'clear', lightningIn: 8, flash: 0 },
     particles: [],
     floaters: [],
@@ -207,6 +226,8 @@ export function createWorld(seed) {
     runLog: [],
     threat: 0,
     nightCount: 0,
+    /** A SURGE night (every even night) spawns extra wolves. */
+    surge: false,
     signalLit: false,
     won: false,
     lost: false,
@@ -215,7 +236,7 @@ export function createWorld(seed) {
     gatherTarget: null,
     fireFuel: 0,
     camera: { x: WORLD.width / 2, y: WORLD.height / 2 + 40 },
-    stats: { daysSurvived: 0, wolves: 0, bears: 0, alphas: 0, snakes: 0, gathered: 0, built: 0, nights: 0 },
+    stats: { daysSurvived: 0, wolves: 0, bears: 0, alphas: 0, snakes: 0, gathered: 0, built: 0, nights: 0, clashes: 0 },
     best: 0,
   };
   logEvent(state, 'Day 1 — you wake in Emberwood, axe in hand.');
@@ -244,6 +265,176 @@ export function showBanner(state, title, subtitle, seconds = 3.2) {
 export function showToast(state, text) {
   state.toasts.push({ text, timer: 3.5 });
   if (state.toasts.length > 3) state.toasts.shift();
+}
+
+/** Camp tier from structures built: LV 2 at 4, LV 3 at 8. */
+function campLevelFor(builtCount) {
+  let level = 1;
+  for (const tier of CAMP_TIERS) {
+    if (builtCount >= tier.minBuilt) level = tier.level;
+  }
+  return level;
+}
+
+function updateCampLevel(state) {
+  const level = campLevelFor(state.builtCount);
+  if (level <= state.campLevel) return;
+  state.campLevel = level;
+  const tier = CAMP_TIERS[level - 1];
+  addScore(state, level === 2 ? 100 : 200);
+  showBanner(state, `CAMP LEVEL UP! — LV ${level} ${tier.name.toUpperCase()}`, level === 2 ? 'The camp feels like home. The fire burns brighter.' : 'A real stronghold in the pines. Warmth comes easier now.');
+  logEvent(state, `Camp level up! Your camp is now LV ${level} ${tier.name}.`);
+}
+
+/** ASH the ember fox trots out of the pines and joins the ranger. */
+function spawnFox(state) {
+  const p = state.player;
+  state.fox = {
+    x: clamp(p.x - 120, 60, WORLD.width - 60), y: clamp(p.y + 90, 60, WORLD.height - 60),
+    facing: 1, walkPhase: 0, fetchTimer: 4, barkTimer: 0, moving: false,
+  };
+  showBanner(state, 'NEW FRIEND! 🦊 ASH JOINS YOU', 'A red fox trots out of the pines. She fetches berries — and snakes hate her.');
+  logEvent(state, 'A red fox trots out of the pines — Ash joins your camp.');
+}
+
+/** The fox follows the ranger, fetches the nearest berries/mushrooms, and
+ * barks a warning when a threat closes in. */
+function updateFox(state, dt) {
+  const fox = state.fox;
+  if (!fox) return;
+  const p = state.player;
+  const tx = p.x - p.facing * FOX.followDistance;
+  const ty = p.y + 46;
+  const d = distance(fox.x, fox.y, tx, ty);
+  fox.moving = d > 12;
+  if (fox.moving) {
+    const step = Math.min(d, FOX.followSpeed * dt);
+    fox.x += ((tx - fox.x) / d) * step;
+    fox.y += ((ty - fox.y) / d) * step;
+    fox.facing = tx >= fox.x ? 1 : -1;
+    fox.walkPhase += dt * 12;
+  }
+  // Bark when a threat is close.
+  if (fox.barkTimer > 0) fox.barkTimer -= dt;
+  let nearThreat = false;
+  for (const e of allEnemies(state)) {
+    if (distance(e.x, e.y, p.x, p.y) < FOX.barkRange) { nearThreat = true; break; }
+  }
+  if (nearThreat && fox.barkTimer <= 0) {
+    fox.barkTimer = FOX.barkCooldown;
+    addFloater(state, fox.x, fox.y - 46, '!', '#ffd23e');
+  }
+  // Fetch: the nearest berry bush or mushroom in range becomes a gift.
+  if (fox.fetchTimer > 0) fox.fetchTimer -= dt;
+  if (fox.fetchTimer <= 0) {
+    let best = null;
+    let bestDist = FOX.fetchRange;
+    for (const r of state.resources) {
+      if ((r.kind !== 'bush' && r.kind !== 'mushroom') || r.yields <= 0) continue;
+      const dd = distance(fox.x, fox.y, r.x, r.y);
+      if (dd < bestDist) { bestDist = dd; best = r; }
+    }
+    if (best) {
+      best.yields -= 1;
+      if (best.yields <= 0) best.respawnIn = RESOURCE.respawnSeconds;
+      const got = best.kind === 'bush' ? 'berries' : 'mushroom';
+      state.inventory[got] += 1;
+      state.gathered[got] += 1;
+      state.stats.gathered += 1;
+      state.foxFetched += 1;
+      addScore(state, 8);
+      addFloater(state, fox.x, fox.y - 44, got === 'berries' ? 'ASH +1 BERRY!' : 'ASH +1 MUSHROOM!', '#f5d9a8');
+      spawnParticles(state, fox.x, fox.y - 10, 'sparkle', 5);
+      logEvent(state, `Ash fetches a ${got === 'berries' ? 'berry' : 'mushroom'} for you.`);
+      if (!state.sideMissions[7].done) {
+        state.sideMissions[7].progress = Math.min(state.foxFetched, 5);
+        if (state.foxFetched >= 5) completeSideMission(state, 7, 150);
+      }
+      fox.fetchTimer = FOX.fetchCooldown;
+    } else {
+      fox.fetchTimer = 6;
+    }
+  }
+}
+
+/** Pick one of the six Wild Events (never the same twice in a row) and fire it. */
+function rollWildEvent(state) {
+  const pool = WILD_EVENTS.filter((e) => e.id !== state.lastEventId);
+  const event = pool[Math.floor(Math.random() * pool.length)];
+  applyWildEvent(state, event.id);
+}
+
+/** Fire a named Wild Event now: banner, log, real effect. Also the playtest
+ * hook — debugRollEvent(world, id) calls this from outside. */
+function applyWildEvent(state, id) {
+  const event = WILD_EVENTS.find((e) => e.id === id);
+  if (!event) return;
+  state.lastEventId = id;
+  state.events.push(id);
+  showBanner(state, event.title, event.subtitle, 3.8);
+  const p = state.player;
+  if (id === 'trader') {
+    state.trader = {
+      x: clamp(p.x + 190, 80, WORLD.width - 80), y: clamp(p.y - 130, 80, WORLD.height - 80),
+      gifted: false, phase: Math.random() * TAU,
+    };
+    logEvent(state, 'A wandering trader sets up by the camp. Walk close to trade!');
+  } else if (id === 'meteor') {
+    for (let i = 0; i < 5; i += 1) {
+      const a = (i / 5) * TAU + Math.random() * 0.7;
+      const r = 200 + Math.random() * 220;
+      state.resources.push({
+        kind: 'crystal',
+        x: clamp(p.x + Math.cos(a) * r, 70, WORLD.width - 70),
+        y: clamp(p.y + Math.sin(a) * r, 70, WORLD.height - 70),
+        size: 1.2, yields: RESOURCE.crystalYields, maxYields: RESOURCE.crystalYields,
+        shape: 0, hue: 0, respawnIn: 0, sway: 0, zone: zoneAt(p.x, p.y),
+      });
+    }
+    logEvent(state, 'A meteor shower scatters crystal shards around the camp!');
+  } else if (id === 'fullmoon') {
+    state.fullMoon = true;
+    logEvent(state, 'A full moon rises tonight — the pack will be frenzied.');
+  } else if (id === 'fog') {
+    state.fog = 1;
+    logEvent(state, 'Thick fog rolls in — hard to see, but gathering is easier.');
+  } else if (id === 'bloom') {
+    for (const r of state.resources) {
+      if (r.kind === 'bush') r.yields = r.maxYields;
+    }
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i / 4) * TAU + Math.random() * 0.6;
+      const r = 160 + Math.random() * 180;
+      state.resources.push({
+        kind: 'bush',
+        x: clamp(p.x + Math.cos(a) * r, 70, WORLD.width - 70),
+        y: clamp(p.y + Math.sin(a) * r, 70, WORLD.height - 70),
+        size: 1.1, yields: RESOURCE.bushYields, maxYields: RESOURCE.bushYields,
+        shape: 0, hue: 0, respawnIn: 0, sway: Math.random() * TAU, zone: zoneAt(p.x, p.y),
+      });
+    }
+    logEvent(state, 'A berry bloom bursts across the grove — every bush refills!');
+  } else if (id === 'pack') {
+    for (let i = 0; i < 5; i += 1) {
+      const a = (i / 5) * TAU + Math.random() * 0.8;
+      const radius = 560 + Math.random() * 180;
+      state.wolves.push({
+        kind: 'wolf',
+        x: clamp(p.x + Math.cos(a) * radius, 60, WORLD.width - 60),
+        y: clamp(p.y + Math.sin(a) * radius, 60, WORLD.height - 60),
+        health: WOLF.health, maxHealth: WOLF.health, speed: WOLF.speed,
+        biteTimer: 0, flash: 0, knockX: 0, knockY: 0, dead: false,
+        howl: 0.5, phase: Math.random() * TAU, state: 'hunt',
+      });
+    }
+    state.threat = state.wolves.length + state.bears.length + state.alphas.length + state.snakes.length;
+    logEvent(state, 'A wolf pack hunts in broad daylight!');
+  }
+}
+
+/** Test hook: fire a named Wild Event on demand (playtest only). */
+export function debugRollEvent(world, id) {
+  applyWildEvent(world.state, id);
 }
 
 function addScore(state, points) {
@@ -292,11 +483,12 @@ function addFloater(state, x, y, text, color) {
   if (state.floaters.length > 24) state.floaters.shift();
 }
 
-/** The nearest resource the ranger can gather, within the generous gather radius. */
+/** The nearest resource the ranger can gather, within the generous gather radius.
+ * Fog makes gathering easier: the radius stretches 20% while it lasts. */
 export function nearestGatherable(state) {
   const p = state.player;
   let best = null;
-  let bestDist = PLAYER.gatherRange;
+  let bestDist = PLAYER.gatherRange * (state.fog ? 1.2 : 1);
   for (const r of state.resources) {
     if (r.yields <= 0) continue;
     const d = distance(p.x, p.y, r.x, r.y);
@@ -418,6 +610,8 @@ function costText(cost) {
 
 function canAfford(state, kind) {
   const cost = BUILD[kind];
+  // Tiered crafting: T2 needs Camp LV 2, T3 needs Camp LV 3.
+  if ((cost.tier ?? 1) > state.campLevel) return false;
   return (state.inventory.wood ?? 0) >= (cost.wood ?? 0)
     && (state.inventory.stone ?? 0) >= (cost.stone ?? 0)
     && (state.inventory.crystal ?? 0) >= (cost.crystal ?? 0)
@@ -440,6 +634,10 @@ function payCost(state, kind) {
 
 function buildAt(state, kind, x, y) {
   const cost = BUILD[kind];
+  if ((cost.tier ?? 1) > state.campLevel) {
+    showToast(state, `${cost.name} is Tier ${cost.tier} — needs Camp LV ${cost.tier}!`);
+    return false;
+  }
   if (!canAfford(state, kind)) {
     showToast(state, `Need ${costText(cost)} for ${cost.name}`);
     return false;
@@ -571,7 +769,8 @@ function swingAxe(state) {
 
 function spawnWolves(state) {
   const night = state.nightCount;
-  const count = Math.min(WOLF.spawnPerNight + night, WOLF.spawnCap);
+  // Surge nights (every even night) send two extra wolves.
+  const count = Math.min(WOLF.spawnPerNight + night + (state.surge ? 2 : 0), WOLF.spawnCap + 2);
   const p = state.player;
   for (let i = 0; i < count; i += 1) {
     const angle = (i / count) * TAU + Math.random() * 0.8;
@@ -668,6 +867,15 @@ function startNight(state) {
   state.phaseTime = 0;
   state.nightCount += 1;
   const night = state.nightCount;
+  // The trader packs up at dusk; the fog lifts with the dark.
+  if (state.trader) {
+    state.trader = null;
+    logEvent(state, 'The trader packs up and vanishes into the trees.');
+  }
+  state.fog = 0;
+  // The night cycle: odd nights are CALM, even nights are SURGE — the forest
+  // stirs and two extra wolves come out.
+  state.surge = night % 2 === 0;
   // Storms roll in from night 2: rain, lightning, colder nights.
   const stormy = night >= WEATHER.rainChanceFromNight && Math.random() < WEATHER.rainChance;
   state.weather = {
@@ -679,12 +887,34 @@ function startNight(state) {
   const bears = spawnBears(state);
   const alphas = spawnAlphas(state);
   const snakes = spawnSnakes(state);
+  // A FULL MOON event arms the night: three extra wolves, and the whole
+  // pack hunts 15% faster.
+  if (state.fullMoon) {
+    state.fullMoon = false;
+    const p = state.player;
+    for (let i = 0; i < 3; i += 1) {
+      const angle = Math.random() * TAU;
+      const radius = 600 + Math.random() * 200;
+      state.wolves.push({
+        kind: 'wolf',
+        x: clamp(p.x + Math.cos(angle) * radius, 60, WORLD.width - 60),
+        y: clamp(p.y + Math.sin(angle) * radius, 60, WORLD.height - 60),
+        health: WOLF.health, maxHealth: WOLF.health, speed: WOLF.speed * 1.15,
+        biteTimer: 0, flash: 0, knockX: 0, knockY: 0, dead: false,
+        howl: 0.5, phase: Math.random() * TAU, state: 'hunt',
+      });
+    }
+    for (const e of allEnemies(state)) e.speed *= 1.15;
+    state.threat = state.wolves.length + state.bears.length + state.alphas.length + state.snakes.length;
+    logEvent(state, 'The full moon drives the pack wild — extra wolves, faster wolves!');
+  }
   if (stormy) showBanner(state, 'STORM COMING!', `Night ${night} — rain and lightning. The cold bites harder!`, 3.6);
+  else if (state.surge) showBanner(state, 'SURGE NIGHT!', `Night ${night} — the forest stirs. More wolves than usual!`, 3.6);
   else if (bears > 0) showBanner(state, 'BEAR ATTACK!', `Night ${night} — a bear crashes through the dark!`, 3.6);
   else if (alphas > 0) showBanner(state, 'ALPHA WOLF!', `Night ${night} — the pack leader hunts with the wolves!`, 3.6);
   else if (snakes > 0) showBanner(state, 'SNAKES IN THE DARK!', `Night ${night} — watch the grass. Their bite poisons!`, 3.6);
   else showBanner(state, 'NIGHT FALLS!', `Night ${night} — wolves are hunting. Keep the fire lit!`, 3.4);
-  logEvent(state, `Night ${night} falls over Emberwood.${stormy ? ' A storm rolls in.' : ''}`);
+  logEvent(state, `Night ${night} falls over Emberwood.${stormy ? ' A storm rolls in.' : ''}${state.surge ? ' Surge night — more wolves.' : ''}`);
 }
 
 function startDay(state) {
@@ -716,6 +946,10 @@ function startDay(state) {
   if (state.nightCount >= 1 && !m[2].done) completeMission(state, 2, 200);
   showBanner(state, `DAY ${state.day} — DAWN`, state.day === 2 ? 'You survived the night! Gather and build.' : 'Gather wood and stone. The Signal Fire needs 15 wood + 5 stone.', 3);
   logEvent(state, `Dawn of day ${state.day}. You survived the night!`);
+  // Dawn of day 2: Ash the fox joins the camp. From day 3 on, every dawn
+  // rolls one Wild Event — the last banner shown is the news of the day.
+  if (state.day === 2 && !state.fox) spawnFox(state);
+  if (state.day >= 3) rollWildEvent(state);
 }
 
 function gradeFor(state) {
@@ -732,6 +966,9 @@ function finishGame(state, won) {
   state.won = won;
   state.lost = !won;
   state.grade = gradeFor(state);
+  state.stats.events = state.events.length;
+  state.stats.campLevel = state.campLevel;
+  state.stats.foxFetched = state.foxFetched;
   if (won) {
     addScore(state, 1000);
     showBanner(state, 'RESCUED!', 'The Signal Fire blazed at dawn — a rescue party found you!', 4);
@@ -768,6 +1005,20 @@ function updateEnemy(state, e, dt, litFires) {
       if (distance(e.x, e.y, f.x, f.y) < WOLF.fireAvoidRadius && dPlayer > 130) { flee = true; break; }
     }
   }
+  // Snakes hate the fox: they flee from Ash whenever she is close.
+  if (isSnake && state.fox && distance(e.x, e.y, state.fox.x, state.fox.y) < FOX.scareRadius) {
+    const fx = state.fox.x;
+    const fy = state.fox.y;
+    const ax = e.x - fx;
+    const ay = e.y - fy;
+    const al = Math.hypot(ax, ay) || 1;
+    e.x += (ax / al) * e.speed * 1.2 * dt;
+    e.y += (ay / al) * e.speed * 1.2 * dt;
+    e.facing = ax >= 0 ? 1 : -1;
+    // A fleeing snake does not bite this step.
+    if (e.flash > 0) e.flash -= dt;
+    return false;
+  }
   let tx = p.x;
   let ty = p.y;
   if (flee) {
@@ -782,6 +1033,32 @@ function updateEnemy(state, e, dt, litFires) {
   e.x += (dx / dl) * speed * dt;
   e.y += (dy / dl) * speed * dt;
   e.facing = dx >= 0 ? 1 : -1;
+  // Turf clash: a bear that meets a wolf mauls it — the forest fights itself,
+  // and the ranger can watch (or profit from) the brawl.
+  if (isBear) {
+    if (e.clashTimer === undefined) e.clashTimer = 0;
+    if (e.clashTimer > 0) e.clashTimer -= dt;
+    for (const w of state.wolves) {
+      if (w.dead) continue;
+      if (distance(e.x, e.y, w.x, w.y) < 130) {
+        w.health -= 45 * dt;
+        w.flash = 0.1;
+        if (Math.random() < dt * 5) spawnParticles(state, w.x, w.y, 'hit', 3);
+        if (w.health <= 0) {
+          w.dead = true;
+          state.stats.clashes += 1;
+          spawnParticles(state, w.x, w.y, 'hit', 18);
+          addFloater(state, w.x, w.y - 56, 'BEAR vs WOLF!', '#ff8a3a');
+          logEvent(state, 'A bear mauled a wolf in the dark!');
+        } else if (e.clashTimer <= 0) {
+          e.clashTimer = 6;
+          addFloater(state, e.x, e.y - 70, 'BEAR vs WOLF!', '#ff8a3a');
+          logEvent(state, 'A bear and a wolf clash over the territory!');
+        }
+        break;
+      }
+    }
+  }
   // Spike traps and spike walls bite back.
   for (const s of state.structures) {
     if (s.kind !== 'trap' && s.kind !== 'spikewall') continue;
@@ -883,7 +1160,7 @@ export function stepWorld(world, dt, move, actions) {
   const stormy = state.weather.kind === 'rain';
   if (state.phase === 'night' && !nearFire) {
     p.warmth = clamp(p.warmth - (METERS.warmthDrainNightPerSecond + (stormy ? WEATHER.rainWarmthDrainExtra : 0)) * dt, 0, METERS.maxWarmth);
-  } else if (nearFire) p.warmth = clamp(p.warmth + METERS.warmthRegenFirePerSecond * dt, 0, METERS.maxWarmth);
+  } else if (nearFire) p.warmth = clamp(p.warmth + (METERS.warmthRegenFirePerSecond + (state.campLevel >= 3 ? 6 : 0)) * dt, 0, METERS.maxWarmth);
   else if (state.phase === 'day') p.warmth = clamp(p.warmth + 6 * dt, 0, METERS.maxWarmth);
   if (p.hunger <= 0) p.health -= METERS.healthStarvePerSecond * dt;
   if (p.warmth <= 0) p.health -= METERS.healthFreezePerSecond * dt;
@@ -939,6 +1216,23 @@ export function stepWorld(world, dt, move, actions) {
     const px = clamp(actions.placeX ?? p.x + p.facing * 90, 60, WORLD.width - 60);
     const py = clamp(actions.placeY ?? p.y + 60, 60, WORLD.height - 60);
     if (buildAt(state, kind, px, py)) state.selectedBuild = 0;
+  }
+
+  // --- Camp tier, the fox, and the trader. ---
+  updateCampLevel(state);
+  updateFox(state, dt);
+  if (state.trader && !state.trader.gifted && distance(p.x, p.y, state.trader.x, state.trader.y) < 130) {
+    state.trader.gifted = true;
+    state.inventory.wood += 5;
+    state.inventory.stone += 3;
+    state.inventory.berries += 2;
+    state.gathered.wood += 5;
+    state.gathered.stone += 3;
+    state.gathered.berries += 2;
+    addScore(state, 60);
+    addFloater(state, state.trader.x, state.trader.y - 60, 'TRADER GIFT! +5 WOOD', '#ffd23e');
+    spawnParticles(state, state.trader.x, state.trader.y - 10, 'sparkle', 12);
+    logEvent(state, 'The trader shares supplies: wood, stone and berries.');
   }
 
   // --- Resource respawn. ---
