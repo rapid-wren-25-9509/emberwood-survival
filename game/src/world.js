@@ -2,7 +2,7 @@
 // clock, meters, wolves, gathering, building, missions and particles. The renderer
 // only paints this state; nothing here touches the canvas.
 
-import { BUILD, DAY_LENGTH, FIRE, METERS, MISSIONS, NIGHT_LENGTH, NIGHTS_TO_WIN, PLAYER, RESOURCE, SIDE_MISSIONS, WOLF, WORLD } from './config.js';
+import { BEAR, BUILD, DAY_LENGTH, FIRE, METERS, MISSIONS, NIGHT_LENGTH, NIGHTS_TO_WIN, PLAYER, RESOURCE, SIDE_MISSIONS, WEATHER, WOLF, WORLD } from './config.js';
 import { createRandom, randomInt, randomPick } from './random.js';
 
 export const EVENT_NONE = 0;
@@ -85,16 +85,48 @@ function generateWorld(rng) {
     if (distance(p.x, p.y, startX, startY) < 180) continue;
     resources.push({ kind: 'herb', x: p.x, y: p.y, size: 1, yields: RESOURCE.herbYields, maxYields: RESOURCE.herbYields, shape: 0, hue: 0, respawnIn: 0, sway: rng() * TAU, zone: zoneAt(p.x, p.y) });
   }
+  // Mushrooms cluster in the damp grove and forest floor.
+  for (let i = 0; i < 26; i += 1) {
+    const p = randomPointInWorld(rng, 70);
+    const zone = zoneAt(p.x, p.y);
+    if (zone === 'rocks' && rng() < 0.6) continue;
+    if (distance(p.x, p.y, startX, startY) < 180) continue;
+    resources.push({ kind: 'mushroom', x: p.x, y: p.y, size: randomPick(rng, [0.9, 1.1, 1.3]), yields: RESOURCE.mushroomYields, maxYields: RESOURCE.mushroomYields, shape: randomInt(rng, 0, 1), hue: 0, respawnIn: 0, sway: rng() * TAU, zone });
+  }
+  // Crystals glint in the rocky outcrop, a few in the forest too.
+  for (let i = 0; i < 22; i += 1) {
+    const p = randomPointInWorld(rng, 70);
+    const zone = zoneAt(p.x, p.y);
+    if (zone !== 'rocks' && rng() < 0.65) continue;
+    if (distance(p.x, p.y, startX, startY) < 200) continue;
+    resources.push({ kind: 'crystal', x: p.x, y: p.y, size: randomPick(rng, [0.9, 1.1, 1.3]), yields: RESOURCE.crystalYields, maxYields: RESOURCE.crystalYields, shape: randomInt(rng, 0, 1), hue: 0, respawnIn: 0, sway: 0, zone });
+  }
   // A few starter resources close to the camp, so the first mission is quick.
   const starters = [
     { kind: 'tree', dx: -150, dy: -90 }, { kind: 'tree', dx: 170, dy: -60 },
     { kind: 'tree', dx: -120, dy: 130 }, { kind: 'rock', dx: 150, dy: 120 },
     { kind: 'bush', dx: -190, dy: 40 }, { kind: 'bush', dx: 210, dy: 30 },
     { kind: 'herb', dx: 90, dy: -160 },
+    { kind: 'mushroom', dx: -240, dy: 90 }, { kind: 'crystal', dx: 260, dy: -110 },
   ];
   for (const s of starters) {
-    const max = s.kind === 'tree' ? RESOURCE.treeYields : s.kind === 'rock' ? RESOURCE.rockYields : s.kind === 'bush' ? RESOURCE.bushYields : RESOURCE.herbYields;
+    const max = s.kind === 'tree' ? RESOURCE.treeYields : s.kind === 'rock' ? RESOURCE.rockYields : s.kind === 'bush' ? RESOURCE.bushYields : s.kind === 'herb' ? RESOURCE.herbYields : s.kind === 'mushroom' ? RESOURCE.mushroomYields : RESOURCE.crystalYields;
     resources.push({ kind: s.kind, x: startX + s.dx, y: startY + s.dy, size: 1.1, yields: max, maxYields: max, shape: 0, hue: 0, respawnIn: 0, sway: rng() * TAU, zone: 'forest' });
+  }
+  // Camp props: the ranger's tent, supply crates and torch posts ring the
+  // clearing, so the camp reads as lived-in from the first frame.
+  const campProps = [
+    { kind: 'tent', x: startX - 260, y: startY - 150 },
+    { kind: 'tent', x: startX + 300, y: startY + 170 },
+    { kind: 'crate', x: startX - 300, y: startY + 90 },
+    { kind: 'crate', x: startX + 250, y: startY - 190 },
+    { kind: 'crate', x: startX - 180, y: startY + 220 },
+    { kind: 'torchpost', x: startX - 200, y: startY - 60 },
+    { kind: 'torchpost', x: startX + 210, y: startY + 60 },
+    { kind: 'torchpost', x: startX + 40, y: startY - 210 },
+  ];
+  for (const cp of campProps) {
+    decor.push({ kind: cp.kind, x: cp.x, y: cp.y, size: 1, hue: 0, sway: rng() * TAU });
   }
   // Decoration: grass tufts, flowers, stumps, mushrooms — no gameplay, all warmth.
   for (let i = 0; i < 420; i += 1) {
@@ -129,9 +161,11 @@ export function createWorld(seed) {
       hurtTimer: 0, gatherTimer: 0, walkPhase: 0,
       health: METERS.maxHealth, hunger: METERS.maxHunger, warmth: METERS.maxWarmth,
     },
-    inventory: { wood: 0, stone: 0, berries: 3, herbs: 1, torch: 0 },
+    inventory: { wood: 0, stone: 0, berries: 3, herbs: 1, torch: 0, mushroom: 0, crystal: 0 },
     structures: [],
     wolves: [],
+    bears: [],
+    weather: { kind: 'clear', lightningIn: 8, flash: 0 },
     particles: [],
     floaters: [],
     resources: gen.resources,
@@ -139,7 +173,8 @@ export function createWorld(seed) {
     fireflies: gen.fireflies,
     score: 0,
     wolvesDefeated: 0,
-    gathered: { wood: 0, stone: 0, berries: 0, herbs: 0 },
+    bearsDefeated: 0,
+    gathered: { wood: 0, stone: 0, berries: 0, herbs: 0, mushroom: 0, crystal: 0 },
     builtCount: 0,
     missions: MISSIONS.map((m) => ({ ...m, done: false, progress: 0 })),
     sideMissions: SIDE_MISSIONS.map((m) => ({ ...m, done: false, progress: 0 })),
@@ -159,7 +194,7 @@ export function createWorld(seed) {
     gatherTarget: null,
     fireFuel: 0,
     camera: { x: WORLD.width / 2, y: WORLD.height / 2 + 40 },
-    stats: { daysSurvived: 0, wolves: 0, gathered: 0, built: 0, nights: 0 },
+    stats: { daysSurvived: 0, wolves: 0, bears: 0, gathered: 0, built: 0, nights: 0 },
     best: 0,
   };
   logEvent(state, 'Day 1 — you wake in Emberwood, axe in hand.');
@@ -267,17 +302,18 @@ function gather(state) {
   const p = state.player;
   p.gatherTimer = PLAYER.gatherCooldown;
   p.facing = target.x >= p.x ? 1 : -1;
-  const names = { tree: 'wood', rock: 'stone', bush: 'berries', herb: 'herbs' };
+  const names = { tree: 'wood', rock: 'stone', bush: 'berries', herb: 'herbs', mushroom: 'mushroom', crystal: 'crystal' };
   const got = names[target.kind];
   target.yields -= 1;
   state.inventory[got] += 1;
   state.gathered[got] += 1;
   state.stats.gathered += 1;
-  addScore(state, got === 'wood' || got === 'stone' ? 10 : 8);
-  const labels = { wood: '+1 WOOD', stone: '+1 STONE', berries: '+1 BERRY', herbs: '+1 HERB' };
+  addScore(state, got === 'wood' || got === 'stone' ? 10 : got === 'crystal' ? 15 : 8);
+  const labels = { wood: '+1 WOOD', stone: '+1 STONE', berries: '+1 BERRY', herbs: '+1 HERB', mushroom: '+1 MUSHROOM', crystal: '+1 CRYSTAL' };
   addFloater(state, target.x, target.y - 30, labels[got], '#ffd23e');
   if (target.kind === 'tree') { spawnParticles(state, target.x, target.y, 'leaf', 8); }
   else if (target.kind === 'rock') { spawnParticles(state, target.x, target.y, 'chip', 6); }
+  else if (target.kind === 'crystal') { spawnParticles(state, target.x, target.y, 'crystal', 8); }
   else { spawnParticles(state, target.x, target.y, 'sparkle', 6); }
   if (target.yields <= 0) {
     target.respawnIn = RESOURCE.respawnSeconds;
@@ -291,6 +327,10 @@ function gather(state) {
     state.sideMissions[1].progress = Math.min(state.gathered.berries, 20);
     if (state.gathered.berries >= 20) completeSideMission(state, 1, 120);
   }
+  if (!state.sideMissions[3].done) {
+    state.sideMissions[3].progress = Math.min(state.gathered.mushroom, 10);
+    if (state.gathered.mushroom >= 10) completeSideMission(state, 3, 120);
+  }
   const sig = state.missions[4];
   if (!sig.done && state.currentMission >= 4) {
     sig.progress = state.gathered.wood >= 15 && state.gathered.stone >= 5 ? 1 : 0;
@@ -299,14 +339,26 @@ function gather(state) {
   return true;
 }
 
+/** Q eats: berries first (hunger), mushrooms when out of berries (heals). */
 function eatBerry(state) {
   const p = state.player;
-  if (state.inventory.berries <= 0) { showToast(state, 'No berries — pick some from a bush!'); return; }
-  state.inventory.berries -= 1;
-  p.hunger = clamp(p.hunger + METERS.eatBerryHunger, 0, METERS.maxHunger);
-  p.health = clamp(p.health + METERS.eatBerryHealth, 0, METERS.maxHealth);
-  addFloater(state, p.x, p.y - 60, '+HUNGER', '#ff9f2e');
-  spawnParticles(state, p.x, p.y - 20, 'sparkle', 6);
+  if (state.inventory.berries > 0) {
+    state.inventory.berries -= 1;
+    p.hunger = clamp(p.hunger + METERS.eatBerryHunger, 0, METERS.maxHunger);
+    p.health = clamp(p.health + METERS.eatBerryHealth, 0, METERS.maxHealth);
+    addFloater(state, p.x, p.y - 60, '+HUNGER', '#ff9f2e');
+    spawnParticles(state, p.x, p.y - 20, 'sparkle', 6);
+    return;
+  }
+  if (state.inventory.mushroom > 0) {
+    state.inventory.mushroom -= 1;
+    p.health = clamp(p.health + METERS.eatMushroomHealth, 0, METERS.maxHealth);
+    p.hunger = clamp(p.hunger + METERS.eatMushroomHunger, 0, METERS.maxHunger);
+    addFloater(state, p.x, p.y - 60, '+HEALTH', '#e87ab0');
+    spawnParticles(state, p.x, p.y - 20, 'sparkle', 6);
+    return;
+  }
+  showToast(state, 'Nothing to eat — pick berries or mushrooms!');
 }
 
 function feedFire(state) {
@@ -322,17 +374,37 @@ function feedFire(state) {
   spawnParticles(state, target.x, target.y - 10, 'ember', 10);
 }
 
-const BUILD_ORDER = ['campfire', 'wall', 'trap', 'signal'];
+const BUILD_ORDER = ['campfire', 'wall', 'trap', 'signal', 'torch', 'garden', 'furnace'];
+
+function costText(cost) {
+  const parts = [];
+  if (cost.wood) parts.push(`${cost.wood} wood`);
+  if (cost.stone) parts.push(`${cost.stone} stone`);
+  if (cost.crystal) parts.push(`${cost.crystal} crystal`);
+  if (cost.berries) parts.push(`${cost.berries} berries`);
+  return parts.join(' + ');
+}
 
 function canAfford(state, kind) {
   const cost = BUILD[kind];
-  return state.inventory.wood >= cost.wood && state.inventory.stone >= cost.stone;
+  return (state.inventory.wood ?? 0) >= (cost.wood ?? 0)
+    && (state.inventory.stone ?? 0) >= (cost.stone ?? 0)
+    && (state.inventory.crystal ?? 0) >= (cost.crystal ?? 0)
+    && (state.inventory.berries ?? 0) >= (cost.berries ?? 0);
+}
+
+function payCost(state, kind) {
+  const cost = BUILD[kind];
+  if (cost.wood) state.inventory.wood -= cost.wood;
+  if (cost.stone) state.inventory.stone -= cost.stone;
+  if (cost.crystal) state.inventory.crystal -= cost.crystal;
+  if (cost.berries) state.inventory.berries -= cost.berries;
 }
 
 function buildAt(state, kind, x, y) {
   const cost = BUILD[kind];
   if (!canAfford(state, kind)) {
-    showToast(state, `Need ${cost.wood} wood${cost.stone ? ` + ${cost.stone} stone` : ''} for ${cost.name}`);
+    showToast(state, `Need ${costText(cost)} for ${cost.name}`);
     return false;
   }
   // Keep structures out of the player's feet and off each other and off resources.
@@ -353,13 +425,12 @@ function buildAt(state, kind, x, y) {
       return false;
     }
   }
-  state.inventory.wood -= cost.wood;
-  state.inventory.stone -= cost.stone;
-  const structure = { kind, x, y, fuel: kind === 'campfire' || kind === 'signal' ? FIRE.startFuel : 0, health: kind === 'wall' ? 120 : 60, builtAt: state.time };
+  payCost(state, kind);
+  const structure = { kind, x, y, fuel: kind === 'campfire' || kind === 'signal' ? FIRE.startFuel : 0, health: kind === 'wall' ? 120 : 60, builtAt: state.time, timer: 0 };
   state.structures.push(structure);
   state.builtCount += 1;
   state.stats.built += 1;
-  addScore(state, kind === 'signal' ? 300 : kind === 'campfire' ? 120 : 60);
+  addScore(state, kind === 'signal' ? 300 : kind === 'campfire' ? 120 : kind === 'furnace' ? 150 : kind === 'garden' ? 100 : 60);
   addFloater(state, x, y - 46, `${cost.name.toUpperCase()} BUILT!`, '#7be495');
   spawnParticles(state, x, y, 'sparkle', 14);
   logEvent(state, `Built a ${cost.name}.`);
@@ -379,39 +450,62 @@ function buildAt(state, kind, x, y) {
   return true;
 }
 
+/** Every enemy on the field, wolves and bears alike. */
+function allEnemies(state) {
+  return state.wolves.concat(state.bears);
+}
+
+/** Score, floaters and side quests when an enemy goes down. */
+function killEnemy(state, e) {
+  e.dead = true;
+  if (e.kind === 'bear') {
+    state.bearsDefeated += 1;
+    state.stats.bears += 1;
+    addScore(state, 150);
+    addFloater(state, e.x, e.y - 70, 'BEAR DOWN! +150', '#ffd23e');
+    spawnParticles(state, e.x, e.y, 'hit', 26);
+    logEvent(state, 'You drove off a bear with your axe.');
+    if (!state.sideMissions[4].done) {
+      state.sideMissions[4].progress = Math.min(state.bearsDefeated, 2);
+      if (state.bearsDefeated >= 2) completeSideMission(state, 4, 200);
+    }
+  } else {
+    state.wolvesDefeated += 1;
+    state.stats.wolves += 1;
+    addScore(state, 50);
+    addFloater(state, e.x, e.y - 56, 'WOLF DOWN! +50', '#ffd23e');
+    spawnParticles(state, e.x, e.y, 'hit', 18);
+    logEvent(state, 'You drove off a wolf with your axe.');
+    if (!state.sideMissions[0].done) {
+      state.sideMissions[0].progress = Math.min(state.wolvesDefeated, 5);
+      if (state.wolvesDefeated >= 5) completeSideMission(state, 0, 150);
+    }
+  }
+}
+
 function swingAxe(state) {
   const p = state.player;
   if (p.swingTimer > 0) return;
   p.swingTimer = PLAYER.swingSeconds;
   p.swingAngle = p.facing >= 0 ? 0 : Math.PI;
   let hitAny = false;
-  for (const w of state.wolves) {
+  for (const w of allEnemies(state)) {
+    const radius = w.kind === 'bear' ? BEAR.radius : WOLF.radius;
     const d = distance(p.x, p.y, w.x, w.y);
-    if (d > PLAYER.swingRange + WOLF.radius) continue;
+    if (d > PLAYER.swingRange + radius) continue;
     const angle = Math.atan2(w.y - p.y, w.x - p.x);
     let diff = Math.abs(angle - p.swingAngle);
     if (diff > Math.PI) diff = TAU - diff;
     if (diff > PLAYER.swingArc) continue;
     w.health -= PLAYER.axeDamage;
     w.flash = 0.18;
-    w.knockX = Math.cos(angle) * 190;
-    w.knockY = Math.sin(angle) * 190;
+    const knock = w.kind === 'bear' ? 60 : 190;
+    w.knockX = Math.cos(angle) * knock;
+    w.knockY = Math.sin(angle) * knock;
     addFloater(state, w.x, w.y - 34, `-${PLAYER.axeDamage}`, '#ff8a7a');
     spawnParticles(state, w.x, w.y, 'hit', 8);
     hitAny = true;
-    if (w.health <= 0) {
-      w.dead = true;
-      state.wolvesDefeated += 1;
-      state.stats.wolves += 1;
-      addScore(state, 50);
-      addFloater(state, w.x, w.y - 56, 'WOLF DOWN! +50', '#ffd23e');
-      spawnParticles(state, w.x, w.y, 'hit', 18);
-      logEvent(state, 'You drove off a wolf with your axe.');
-      if (!state.sideMissions[0].done) {
-        state.sideMissions[0].progress = Math.min(state.wolvesDefeated, 5);
-        if (state.wolvesDefeated >= 5) completeSideMission(state, 0, 150);
-      }
-    }
+    if (w.health <= 0) killEnemy(state, w);
   }
   return hitAny;
 }
@@ -426,7 +520,7 @@ function spawnWolves(state) {
     const x = clamp(p.x + Math.cos(angle) * radius, 60, WORLD.width - 60);
     const y = clamp(p.y + Math.sin(angle) * radius, 60, WORLD.height - 60);
     state.wolves.push({
-      x, y, health: WOLF.health + WOLF.healthPerNight * (night - 1),
+      kind: 'wolf', x, y, health: WOLF.health + WOLF.healthPerNight * (night - 1),
       maxHealth: WOLF.health + WOLF.healthPerNight * (night - 1),
       speed: Math.min(WOLF.speed + WOLF.speedPerNight * (night - 1), WOLF.maxSpeed),
       biteTimer: 0, flash: 0, knockX: 0, knockY: 0, dead: false,
@@ -437,13 +531,48 @@ function spawnWolves(state) {
   logEvent(state, `${count} wolves come out of the dark...`);
 }
 
+/** Bears from night 2: one, then one more every two nights, max three. */
+function spawnBears(state) {
+  const night = state.nightCount;
+  if (night < BEAR.firstNight) return 0;
+  const count = Math.min(1 + Math.floor((night - BEAR.firstNight) / 2), BEAR.spawnCap);
+  const p = state.player;
+  for (let i = 0; i < count; i += 1) {
+    const angle = Math.random() * TAU;
+    const radius = 700 + Math.random() * 200;
+    const x = clamp(p.x + Math.cos(angle) * radius, 80, WORLD.width - 80);
+    const y = clamp(p.y + Math.sin(angle) * radius, 80, WORLD.height - 80);
+    state.bears.push({
+      kind: 'bear', x, y,
+      health: BEAR.health + BEAR.healthPerNight * (night - BEAR.firstNight),
+      maxHealth: BEAR.health + BEAR.healthPerNight * (night - BEAR.firstNight),
+      speed: Math.min(BEAR.speed + BEAR.speedPerNight * (night - BEAR.firstNight), BEAR.maxSpeed),
+      biteTimer: 0, flash: 0, knockX: 0, knockY: 0, dead: false,
+      howl: 0.6 + Math.random(), phase: Math.random() * TAU, state: 'hunt',
+    });
+  }
+  logEvent(state, `${count} bear${count > 1 ? 's' : ''} crash${count > 1 ? '' : 'es'} out of the dark...`);
+  return count;
+}
+
 function startNight(state) {
   state.phase = 'night';
   state.phaseTime = 0;
   state.nightCount += 1;
+  const night = state.nightCount;
+  // Storms roll in from night 2: rain, lightning, colder nights.
+  const stormy = night >= WEATHER.rainChanceFromNight && Math.random() < WEATHER.rainChance;
+  state.weather = {
+    kind: stormy ? 'rain' : 'clear',
+    lightningIn: WEATHER.lightningMinGap + Math.random() * (WEATHER.lightningMaxGap - WEATHER.lightningMinGap),
+    flash: 0,
+  };
   spawnWolves(state);
-  showBanner(state, 'NIGHT FALLS!', `Night ${state.nightCount} — wolves are hunting. Keep the fire lit!`, 3.4);
-  logEvent(state, `Night ${state.nightCount} falls over Emberwood.`);
+  const bears = spawnBears(state);
+  if (stormy) showBanner(state, 'STORM COMING!', `Night ${night} — rain and lightning. The cold bites harder!`, 3.6);
+  else if (bears > 0) showBanner(state, 'BEAR ATTACK!', `Night ${night} — a bear crashes through the dark!`, 3.6);
+  else showBanner(state, 'NIGHT FALLS!', `Night ${night} — wolves are hunting. Keep the fire lit!`, 3.4);
+  logEvent(state, `Night ${night} falls over Emberwood.${stormy ? ' A storm rolls in.' : ''}`);
 }
 
 function startDay(state) {
@@ -453,17 +582,19 @@ function startDay(state) {
   state.stats.daysSurvived = state.day - 1;
   state.stats.nights = state.nightCount;
   state.wolves = [];
+  state.bears = [];
   state.threat = 0;
+  state.weather = { kind: 'clear', lightningIn: 8, flash: 0 };
   if (state.day > NIGHTS_TO_WIN + 1) return;
   if (state.day === NIGHTS_TO_WIN + 1) {
-    // Dawn of day 6: the rescue check.
+    // Dawn of day 8: the rescue check.
     const signal = state.structures.find((s) => s.kind === 'signal');
     if (signal && signal.fuel > 0) {
       finishGame(state, true);
       return;
     }
     showBanner(state, 'THE SIGNAL DIED...', 'The Signal Fire went out. Build and light it again — one more night!', 4);
-    logEvent(state, 'Dawn of day 6 — but the Signal Fire was dark. One more night.');
+    logEvent(state, 'Dawn of day 8 — but the Signal Fire was dark. One more night.');
     state.day = NIGHTS_TO_WIN + 1;
     return;
   }
@@ -476,9 +607,9 @@ function startDay(state) {
 function gradeFor(state) {
   const s = state.score;
   const nights = state.nightCount;
-  if (state.won && s >= 2600) return 'S';
-  if (state.won || s >= 1800 || nights >= 4) return 'A';
-  if (s >= 1100 || nights >= 3) return 'B';
+  if (state.won && s >= 3000) return 'S';
+  if (state.won || s >= 2200 || nights >= 6) return 'A';
+  if (s >= 1300 || nights >= 4) return 'B';
   return 'C';
 }
 
@@ -494,6 +625,89 @@ function finishGame(state, won) {
   } else {
     logEvent(state, 'Your strength gave out in the dark forest...');
   }
+}
+
+/** One enemy's step: chase, flee fire (wolves only), traps, walls, bite.
+ * Returns true if the ranger died from this enemy's bite. */
+function updateEnemy(state, e, dt, litFires) {
+  if (e.dead) return false;
+  const p = state.player;
+  const isBear = e.kind === 'bear';
+  const radius = isBear ? BEAR.radius : WOLF.radius;
+  const biteDamage = isBear ? BEAR.biteDamage : WOLF.biteDamage;
+  const biteCooldown = isBear ? BEAR.biteCooldown : WOLF.biteCooldown;
+  if (e.flash > 0) e.flash -= dt;
+  if (e.biteTimer > 0) e.biteTimer -= dt;
+  if (e.howl > 0) e.howl -= dt;
+  e.x += e.knockX * dt;
+  e.y += e.knockY * dt;
+  e.knockX *= 0.86;
+  e.knockY *= 0.86;
+  const dPlayer = distance(e.x, e.y, p.x, p.y);
+  // A lit fire pushes wolves back unless they are already close and hungry.
+  // Bears do NOT fear the fire — they walk straight through the camp.
+  let flee = false;
+  if (!isBear) {
+    for (const f of litFires) {
+      if (distance(e.x, e.y, f.x, f.y) < WOLF.fireAvoidRadius && dPlayer > 130) { flee = true; break; }
+    }
+  }
+  let tx = p.x;
+  let ty = p.y;
+  if (flee) {
+    const f = litFires[0];
+    tx = e.x + (e.x - f.x);
+    ty = e.y + (e.y - f.y);
+  }
+  const dx = tx - e.x;
+  const dy = ty - e.y;
+  const dl = Math.hypot(dx, dy) || 1;
+  const speed = flee ? e.speed * 1.15 : e.speed;
+  e.x += (dx / dl) * speed * dt;
+  e.y += (dy / dl) * speed * dt;
+  e.facing = dx >= 0 ? 1 : -1;
+  // Spike traps bite back.
+  for (const s of state.structures) {
+    if (s.kind !== 'trap') continue;
+    if (distance(e.x, e.y, s.x, s.y) < 44) {
+      e.health -= 26 * dt * 4;
+      if (Math.random() < dt * 6) spawnParticles(state, e.x, e.y, 'hit', 3);
+      if (e.health <= 0 && !e.dead) {
+        killEnemy(state, e);
+        logEvent(state, isBear ? 'A spike trap finished a bear.' : 'A spike trap finished a wolf.');
+      }
+    }
+  }
+  // Walls slow enemies down (they chew through them; bears much faster).
+  for (const s of state.structures) {
+    if (s.kind !== 'wall') continue;
+    const d = distance(e.x, e.y, s.x, s.y);
+    if (d < 48 && d > 0.01) {
+      e.x = s.x + ((e.x - s.x) / d) * 48;
+      e.y = s.y + ((e.y - s.y) / d) * 48;
+      s.health -= (isBear ? 40 : 14) * dt;
+      if (s.health <= 0) {
+        s.broken = true;
+        addFloater(state, s.x, s.y - 40, 'WALL BROKEN!', '#ff8a7a');
+        logEvent(state, isBear ? 'A bear smashed through a wall!' : 'Wolves smashed through a wall!');
+      }
+    }
+  }
+  // Bite when close.
+  if (dPlayer < PLAYER.radius + radius + 6 && e.biteTimer <= 0 && p.hurtTimer <= 0) {
+    p.health = clamp(p.health - biteDamage, 0, METERS.maxHealth);
+    p.hurtTimer = 0.7;
+    e.biteTimer = biteCooldown;
+    addFloater(state, p.x, p.y - 62, `-${biteDamage}`, '#ff5a4e');
+    spawnParticles(state, p.x, p.y - 10, 'hit', 10);
+    logEvent(state, isBear ? 'A bear mauled you!' : 'A wolf bit you!');
+    if (p.health <= 0) {
+      p.health = 0;
+      finishGame(state, false);
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Advance the simulation one fixed step. `move` is {-1,0,1} per axis; `actions` are one-shot intents. Returns an event bitmask. */
@@ -537,9 +751,16 @@ export function stepWorld(world, dt, move, actions) {
   // --- Meters. ---
   p.hunger = clamp(p.hunger - METERS.hungerDrainPerSecond * dt, 0, METERS.maxHunger);
   const { fire, dist } = nearestFire(state);
-  const nearFire = fire && dist < FIRE.warmthRadius;
-  if (state.phase === 'night' && !nearFire) p.warmth = clamp(p.warmth - METERS.warmthDrainNightPerSecond * dt, 0, METERS.maxWarmth);
-  else if (nearFire) p.warmth = clamp(p.warmth + METERS.warmthRegenFirePerSecond * dt, 0, METERS.maxWarmth);
+  // A Stone Furnace is a permanent heat source, no fuel needed.
+  let nearFurnace = false;
+  for (const s of state.structures) {
+    if (s.kind === 'furnace' && distance(p.x, p.y, s.x, s.y) < 200) { nearFurnace = true; break; }
+  }
+  const nearFire = (fire && dist < FIRE.warmthRadius) || nearFurnace;
+  const stormy = state.weather.kind === 'rain';
+  if (state.phase === 'night' && !nearFire) {
+    p.warmth = clamp(p.warmth - (METERS.warmthDrainNightPerSecond + (stormy ? WEATHER.rainWarmthDrainExtra : 0)) * dt, 0, METERS.maxWarmth);
+  } else if (nearFire) p.warmth = clamp(p.warmth + METERS.warmthRegenFirePerSecond * dt, 0, METERS.maxWarmth);
   else if (state.phase === 'day') p.warmth = clamp(p.warmth + 6 * dt, 0, METERS.maxWarmth);
   if (p.hunger <= 0) p.health -= METERS.healthStarvePerSecond * dt;
   if (p.warmth <= 0) p.health -= METERS.healthFreezePerSecond * dt;
@@ -574,7 +795,7 @@ export function stepWorld(world, dt, move, actions) {
   if (actions.eat) eatBerry(state);
   if (actions.feed) feedFire(state);
   if (actions.swing) swingAxe(state);
-  if (actions.buildSelect >= 1 && actions.buildSelect <= 4) {
+  if (actions.buildSelect >= 1 && actions.buildSelect <= 7) {
     state.selectedBuild = state.selectedBuild === actions.buildSelect ? 0 : actions.buildSelect;
   }
   if (actions.place && state.selectedBuild >= 1) {
@@ -592,95 +813,63 @@ export function stepWorld(world, dt, move, actions) {
     }
   }
 
-  // --- Wolves: hunt the ranger, fear the fire, chew walls, die on traps. ---
+  // --- Enemies: wolves hunt the ranger and fear the fire; bears ignore the
+  // fire, smash walls faster and hit much harder. Both die on spike traps. ---
   const litFires = state.structures.filter((s) => (s.kind === 'campfire' || s.kind === 'signal') && s.fuel > 0);
-  for (const w of state.wolves) {
-    if (w.dead) continue;
-    if (w.flash > 0) w.flash -= dt;
-    if (w.biteTimer > 0) w.biteTimer -= dt;
-    if (w.howl > 0) w.howl -= dt;
-    w.x += w.knockX * dt;
-    w.y += w.knockY * dt;
-    w.knockX *= 0.86;
-    w.knockY *= 0.86;
-    const dPlayer = distance(w.x, w.y, p.x, p.y);
-    // A lit fire pushes wolves back unless they are already close and hungry.
-    let flee = false;
-    for (const f of litFires) {
-      if (distance(w.x, w.y, f.x, f.y) < WOLF.fireAvoidRadius && dPlayer > 130) { flee = true; break; }
-    }
-    let tx = p.x;
-    let ty = p.y;
-    if (flee) {
-      const f = litFires[0];
-      tx = w.x + (w.x - f.x);
-      ty = w.y + (w.y - f.y);
-    }
-    const dx = tx - w.x;
-    const dy = ty - w.y;
-    const dl = Math.hypot(dx, dy) || 1;
-    const speed = flee ? w.speed * 1.15 : w.speed;
-    w.x += (dx / dl) * speed * dt;
-    w.y += (dy / dl) * speed * dt;
-    w.facing = dx >= 0 ? 1 : -1;
-    // Spike traps bite back.
-    for (const s of state.structures) {
-      if (s.kind !== 'trap') continue;
-      if (distance(w.x, w.y, s.x, s.y) < 44) {
-        w.health -= 26 * dt * 4;
-        if (Math.random() < dt * 6) spawnParticles(state, w.x, w.y, 'hit', 3);
-        if (w.health <= 0 && !w.dead) {
-          w.dead = true;
-          state.wolvesDefeated += 1;
-          state.stats.wolves += 1;
-          addScore(state, 50);
-          addFloater(state, w.x, w.y - 50, 'TRAP KILL! +50', '#ffd23e');
-          logEvent(state, 'A spike trap finished a wolf.');
-        }
-      }
-    }
-    // Walls slow wolves down (they chew through them).
-    for (const s of state.structures) {
-      if (s.kind !== 'wall') continue;
-      const d = distance(w.x, w.y, s.x, s.y);
-      if (d < 48 && d > 0.01) {
-        w.x = s.x + ((w.x - s.x) / d) * 48;
-        w.y = s.y + ((w.y - s.y) / d) * 48;
-        s.health -= 14 * dt;
-        if (s.health <= 0) {
-          s.broken = true;
-          addFloater(state, s.x, s.y - 40, 'WALL BROKEN!', '#ff8a7a');
-          logEvent(state, 'Wolves smashed through a wall!');
-        }
-      }
-    }
-    // Bite when close.
-    if (dPlayer < PLAYER.radius + WOLF.radius + 6 && w.biteTimer <= 0 && p.hurtTimer <= 0) {
-      p.health = clamp(p.health - WOLF.biteDamage, 0, METERS.maxHealth);
-      p.hurtTimer = 0.7;
-      w.biteTimer = WOLF.biteCooldown;
-      addFloater(state, p.x, p.y - 62, `-${WOLF.biteDamage}`, '#ff5a4e');
-      spawnParticles(state, p.x, p.y - 10, 'hit', 10);
-      logEvent(state, 'A wolf bit you!');
-      if (p.health <= 0) {
-        p.health = 0;
-        finishGame(state, false);
-        return EVENT_OVER;
-      }
+  let died = false;
+  for (const w of state.wolves) { if (updateEnemy(state, w, dt, litFires)) died = true; }
+  for (const b of state.bears) { if (updateEnemy(state, b, dt, litFires)) died = true; }
+  if (died) return EVENT_OVER;
+  state.wolves = state.wolves.filter((w) => !w.dead);
+  state.bears = state.bears.filter((b) => !b.dead);
+  state.structures = state.structures.filter((s) => !s.broken);
+  state.threat = state.wolves.length + state.bears.length;
+
+  // --- Berry Gardens grow a berry into your pack every 25 s. ---
+  for (const s of state.structures) {
+    if (s.kind !== 'garden') continue;
+    s.timer += dt;
+    if (s.timer >= 25) {
+      s.timer = 0;
+      state.inventory.berries += 1;
+      state.gathered.berries += 1;
+      addFloater(state, s.x, s.y - 46, '+1 BERRY', '#ff7a8a');
+      spawnParticles(state, s.x, s.y - 10, 'sparkle', 5);
     }
   }
-  state.wolves = state.wolves.filter((w) => !w.dead);
-  state.structures = state.structures.filter((s) => !s.broken);
-  state.threat = state.wolves.length;
+
+  // --- Weather: rain streaks and lightning while a storm lasts. ---
+  if (state.weather.kind === 'rain') {
+    state.weather.lightningIn -= dt;
+    if (state.weather.lightningIn <= 0) {
+      state.weather.flash = WEATHER.flashSeconds;
+      state.weather.lightningIn = WEATHER.lightningMinGap + Math.random() * (WEATHER.lightningMaxGap - WEATHER.lightningMinGap);
+    }
+    for (let i = 0; i < 3; i += 1) {
+      const rx = state.camera.x + (Math.random() - 0.5) * 1400;
+      const ry = state.camera.y - 380 + Math.random() * 120;
+      state.particles.push({
+        kind: 'rain', x: rx, y: ry,
+        vx: -40, vy: 720,
+        life: 0.9, maxLife: 0.9,
+        size: 3 + Math.random() * 4, hue: Math.random(),
+      });
+    }
+    if (state.particles.length > 600) state.particles.splice(0, state.particles.length - 600);
+  }
+  if (state.weather.flash > 0) state.weather.flash -= dt;
 
   // --- Fire particles + ambient embers, smoke, leaves, fireflies. ---
   for (const s of state.structures) {
     if ((s.kind === 'campfire' || s.kind === 'signal') && s.fuel > 0) {
-      if (Math.random() < 0.55) spawnParticles(state, s.x + (Math.random() - 0.5) * 26, s.y - 6, 'ember', 1);
-      if (Math.random() < 0.3) spawnParticles(state, s.x, s.y - 14, 'smoke', 1);
+      if (Math.random() < 0.8) spawnParticles(state, s.x + (Math.random() - 0.5) * 26, s.y - 6, 'ember', 1);
+      if (Math.random() < 0.45) spawnParticles(state, s.x, s.y - 14, 'smoke', 1);
+    }
+    if (s.kind === 'torch' || s.kind === 'furnace') {
+      if (Math.random() < 0.35) spawnParticles(state, s.x + (Math.random() - 0.5) * 14, s.y - 20, 'ember', 1);
     }
   }
-  if (Math.random() < 0.12) {
+  if (Math.random() < 0.2) {
     const fx = state.camera.x + (Math.random() - 0.5) * 1300;
     const fy = state.camera.y + (Math.random() - 0.5) * 760;
     spawnParticles(state, fx, fy, state.phase === 'night' ? 'firefly' : 'leaf', 1);
