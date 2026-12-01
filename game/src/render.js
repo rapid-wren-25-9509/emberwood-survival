@@ -2,7 +2,7 @@
 // panel on one 1280x720 canvas. The palette and layout follow the approved mockup:
 // warm firelight against a deep blue night forest, dense but tidy panels.
 
-import { BUILD, FIELD, FIRE, METERS, PALETTE, PLAYER, WORLD, WOLF } from './config.js';
+import { BEAR, BUILD, DAY_LENGTH, FIELD, FIRE, METERS, NIGHT_LENGTH, PALETTE, PLAYER, WEATHER, WORLD, WOLF } from './config.js';
 import { distance } from './world.js';
 
 export const SCREEN_TITLE = 'title';
@@ -150,6 +150,70 @@ export function createRenderer(canvas) {
         ctx.fillStyle = '#7a5230';
         ctx.beginPath();
         ctx.ellipse(sx, sy, 4.5 * d.size, 3 * d.size, 0.4, 0, TAU);
+        ctx.fill();
+      } else if (d.kind === 'tent') {
+        // A canvas tent: warm ochre triangle with a dark door flap.
+        ctx.fillStyle = '#c98f4a';
+        ctx.beginPath();
+        ctx.moveTo(sx - 34, sy);
+        ctx.lineTo(sx, sy - 40);
+        ctx.lineTo(sx + 34, sy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#8a5f2a';
+        ctx.beginPath();
+        ctx.moveTo(sx - 34, sy);
+        ctx.lineTo(sx, sy - 40);
+        ctx.lineTo(sx + 8, sy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#2a1a0c';
+        ctx.beginPath();
+        ctx.moveTo(sx - 8, sy);
+        ctx.lineTo(sx, sy - 18);
+        ctx.lineTo(sx + 8, sy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#5d3f24';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 40);
+        ctx.lineTo(sx, sy + 2);
+        ctx.stroke();
+      } else if (d.kind === 'crate') {
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 2, 16, 5, 0, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#8a6a42';
+        ctx.fillRect(sx - 14, sy - 16, 28, 18);
+        ctx.strokeStyle = '#5d3f24';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx - 14, sy - 16, 28, 18);
+        ctx.beginPath();
+        ctx.moveTo(sx - 14, sy - 16);
+        ctx.lineTo(sx + 14, sy + 2);
+        ctx.moveTo(sx + 14, sy - 16);
+        ctx.lineTo(sx - 14, sy + 2);
+        ctx.stroke();
+      } else if (d.kind === 'torchpost') {
+        ctx.fillStyle = '#5d3f24';
+        ctx.fillRect(sx - 3, sy - 26, 6, 28);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const tg = ctx.createRadialGradient(sx, sy - 30, 2, sx, sy - 30, 26);
+        tg.addColorStop(0, 'rgba(255, 190, 80, 0.7)');
+        tg.addColorStop(1, 'rgba(255, 140, 30, 0)');
+        ctx.fillStyle = tg;
+        ctx.beginPath();
+        ctx.arc(sx, sy - 30, 26, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = '#ff9a2e';
+        ctx.beginPath();
+        ctx.moveTo(sx - 5, sy - 26);
+        ctx.quadraticCurveTo(sx, sy - 40, sx + 5, sy - 26);
+        ctx.closePath();
         ctx.fill();
       }
     }
@@ -307,6 +371,86 @@ export function createRenderer(canvas) {
     ctx2.restore();
   }
 
+  /** A mushroom cluster you can pick: red caps, white dots, soft glow. */
+  function drawMushroomNode(ctx2, r, sx, sy, state) {
+    const s = r.size;
+    ctx2.save();
+    ctx2.translate(sx, sy);
+    ctx2.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx2.beginPath();
+    ctx2.ellipse(0, 3, 20 * s, 7 * s, 0, 0, TAU);
+    ctx2.fill();
+    const caps = [[-12, -8, 9], [4, -12, 11], [15, -6, 7]];
+    for (const [cx, cy, cr] of caps) {
+      ctx2.fillStyle = '#e8e0c8';
+      ctx2.fillRect(cx - 2, cy, 4, 10);
+      ctx2.fillStyle = r.yields > 0 ? '#d94f3d' : '#8a6a5a';
+      ctx2.beginPath();
+      ctx2.arc(cx, cy, cr, Math.PI, 0);
+      ctx2.fill();
+      if (r.yields > 0) {
+        ctx2.fillStyle = '#fff3c4';
+        ctx2.beginPath();
+        ctx2.arc(cx - cr * 0.3, cy - cr * 0.4, 1.8, 0, TAU);
+        ctx2.arc(cx + cr * 0.35, cy - cr * 0.2, 1.4, 0, TAU);
+        ctx2.fill();
+      }
+    }
+    if (r.yields > 0 && state.phase === 'night') {
+      ctx2.save();
+      ctx2.globalCompositeOperation = 'lighter';
+      const pulse = 0.4 + 0.4 * Math.sin(state.time * 2.4 + r.sway);
+      ctx2.fillStyle = `rgba(255, 120, 140, ${pulse * 0.35})`;
+      ctx2.beginPath();
+      ctx2.arc(0, -8, 22 * s, 0, TAU);
+      ctx2.fill();
+      ctx2.restore();
+    }
+    ctx2.restore();
+  }
+
+  /** A crystal cluster: glowing purple shards, worth points and furnace fuel. */
+  function drawCrystal(ctx2, r, sx, sy, state) {
+    const s = r.size;
+    ctx2.save();
+    ctx2.translate(sx, sy);
+    ctx2.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx2.beginPath();
+    ctx2.ellipse(0, 3, 18 * s, 6 * s, 0, 0, TAU);
+    ctx2.fill();
+    if (r.yields > 0) {
+      ctx2.save();
+      ctx2.globalCompositeOperation = 'lighter';
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * 2 + r.sway);
+      const g = ctx2.createRadialGradient(0, -14, 2, 0, -14, 30 * s);
+      g.addColorStop(0, `rgba(201, 167, 255, ${0.5 * pulse + 0.25})`);
+      g.addColorStop(1, 'rgba(201, 167, 255, 0)');
+      ctx2.fillStyle = g;
+      ctx2.beginPath();
+      ctx2.arc(0, -14, 30 * s, 0, TAU);
+      ctx2.fill();
+      ctx2.restore();
+    }
+    const shards = [[-10, 0, 16, -0.25], [0, 0, 26, 0], [11, 0, 18, 0.3]];
+    for (const [bx, by, h, tilt] of shards) {
+      ctx2.fillStyle = r.yields > 0 ? '#a87fe8' : '#6a5a80';
+      ctx2.beginPath();
+      ctx2.moveTo(bx - 6 * s, by);
+      ctx2.lineTo(bx + tilt * 30, by - h * s);
+      ctx2.lineTo(bx + 6 * s, by);
+      ctx2.closePath();
+      ctx2.fill();
+      ctx2.fillStyle = r.yields > 0 ? '#e8d8ff' : '#8a7aa0';
+      ctx2.beginPath();
+      ctx2.moveTo(bx - 6 * s, by);
+      ctx2.lineTo(bx + tilt * 30, by - h * s);
+      ctx2.lineTo(bx - 1 * s, by);
+      ctx2.closePath();
+      ctx2.fill();
+    }
+    ctx2.restore();
+  }
+
   /** Flames only, so the post-tint pass can re-draw them at full brightness. */
   function drawFlames(ctx2, sx, sy, r, flicker) {
     const flame = (h, w, color) => {
@@ -428,6 +572,110 @@ export function createRenderer(canvas) {
   }
 
   function drawStructure(ctx2, s, sx, sy, state) {
+    if (s.kind === 'torch') {
+      // Torch Post: a tall post with a permanent flame and warm glow.
+      ctx2.save();
+      ctx2.translate(sx, sy);
+      ctx2.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx2.beginPath();
+      ctx2.ellipse(0, 4, 14, 5, 0, 0, TAU);
+      ctx2.fill();
+      ctx2.fillStyle = '#5d3f24';
+      ctx2.fillRect(-4, -34, 8, 38);
+      ctx2.fillStyle = '#7a5230';
+      ctx2.fillRect(-6, -38, 12, 6);
+      ctx2.save();
+      ctx2.globalCompositeOperation = 'lighter';
+      const g = ctx2.createRadialGradient(0, -44, 4, 0, -44, 60);
+      g.addColorStop(0, 'rgba(255, 180, 70, 0.5)');
+      g.addColorStop(1, 'rgba(255, 140, 30, 0)');
+      ctx2.fillStyle = g;
+      ctx2.beginPath();
+      ctx2.arc(0, -44, 60, 0, TAU);
+      ctx2.fill();
+      ctx2.restore();
+      drawFlames(ctx2, 0, -8, 20, Math.sin(state.time * 11 + s.x) * 0.12);
+      ctx2.restore();
+      return;
+    }
+    if (s.kind === 'garden') {
+      // Berry Garden: a tended soil bed with sprouting berry bushes.
+      ctx2.save();
+      ctx2.translate(sx, sy);
+      ctx2.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx2.beginPath();
+      ctx2.ellipse(0, 4, 32, 10, 0, 0, TAU);
+      ctx2.fill();
+      ctx2.fillStyle = '#5d3f24';
+      ctx2.beginPath();
+      ctx2.ellipse(0, 0, 30, 12, 0, 0, TAU);
+      ctx2.fill();
+      ctx2.fillStyle = '#7a5230';
+      ctx2.beginPath();
+      ctx2.ellipse(0, -2, 26, 9, 0, 0, TAU);
+      ctx2.fill();
+      const sway = Math.sin(state.time * 1.2 + s.x) * 1.5;
+      ctx2.fillStyle = '#3f8a3a';
+      for (const bx of [-16, 0, 16]) {
+        ctx2.beginPath();
+        ctx2.arc(bx + sway, -12, 9, 0, TAU);
+        ctx2.arc(bx + sway + 4, -8, 7, 0, TAU);
+        ctx2.fill();
+      }
+      ctx2.fillStyle = '#e83a4e';
+      for (const [bx, by] of [[-18, -16], [-12, -10], [2, -18], [8, -11], [18, -15]]) {
+        ctx2.beginPath();
+        ctx2.arc(bx + sway, by, 3, 0, TAU);
+        ctx2.fill();
+      }
+      ctx2.restore();
+      return;
+    }
+    if (s.kind === 'furnace') {
+      // Stone Furnace: a domed stone oven with a glowing mouth and chimney.
+      ctx2.save();
+      ctx2.translate(sx, sy);
+      ctx2.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx2.beginPath();
+      ctx2.ellipse(0, 4, 30, 10, 0, 0, TAU);
+      ctx2.fill();
+      ctx2.fillStyle = '#7d8894';
+      ctx2.beginPath();
+      ctx2.moveTo(-26, 2);
+      ctx2.quadraticCurveTo(-26, -34, 0, -36);
+      ctx2.quadraticCurveTo(26, -34, 26, 2);
+      ctx2.closePath();
+      ctx2.fill();
+      ctx2.fillStyle = '#9aa5b1';
+      ctx2.beginPath();
+      ctx2.moveTo(-26, 2);
+      ctx2.quadraticCurveTo(-26, -34, 0, -36);
+      ctx2.quadraticCurveTo(-8, -20, -8, 2);
+      ctx2.closePath();
+      ctx2.fill();
+      ctx2.fillStyle = '#5d6b7a';
+      ctx2.fillRect(14, -52, 10, 20);
+      ctx2.save();
+      ctx2.globalCompositeOperation = 'lighter';
+      const g = ctx2.createRadialGradient(0, -8, 2, 0, -8, 34);
+      g.addColorStop(0, 'rgba(255, 150, 50, 0.55)');
+      g.addColorStop(1, 'rgba(255, 120, 30, 0)');
+      ctx2.fillStyle = g;
+      ctx2.beginPath();
+      ctx2.arc(0, -8, 34, 0, TAU);
+      ctx2.fill();
+      ctx2.restore();
+      ctx2.fillStyle = '#ff8a2e';
+      ctx2.beginPath();
+      ctx2.ellipse(0, -6, 11, 8, 0, 0, TAU);
+      ctx2.fill();
+      ctx2.fillStyle = '#ffd23e';
+      ctx2.beginPath();
+      ctx2.ellipse(0, -6, 6, 4.5, 0, 0, TAU);
+      ctx2.fill();
+      ctx2.restore();
+      return;
+    }
     if (s.kind === 'campfire') { drawFire(ctx2, s, sx, sy, state, false); return; }
     if (s.kind === 'signal') {
       // A tall log tower with a big flame — the win condition, unmissable.
@@ -728,6 +976,91 @@ export function createRenderer(canvas) {
     ctx2.restore();
   }
 
+  /** The bear: huge, brown, glowing red eyes — a second threat that does not fear fire. */
+  function drawBear(ctx2, w, sx, sy, state) {
+    const run = Math.sin(state.time * 7 + w.phase) * 2.5;
+    ctx2.save();
+    ctx2.translate(sx, sy + run * 0.2);
+    ctx2.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx2.beginPath();
+    ctx2.ellipse(0, 8, 38, 11, 0, 0, TAU);
+    ctx2.fill();
+    const f = w.facing;
+    // Tail (short).
+    ctx2.fillStyle = PALETTE.bearDark;
+    ctx2.beginPath();
+    ctx2.arc(-f * 36, -20, 6, 0, TAU);
+    ctx2.fill();
+    // Body: big hunched mass, taller than a wolf.
+    ctx2.fillStyle = w.flash > 0 ? '#e8e8e8' : PALETTE.bearBrown;
+    ctx2.beginPath();
+    ctx2.ellipse(0, -26, 38, 24, 0, 0, TAU);
+    ctx2.fill();
+    // Shoulder hump.
+    ctx2.fillStyle = w.flash > 0 ? '#e8e8e8' : '#6b4a2c';
+    ctx2.beginPath();
+    ctx2.ellipse(f * 8, -44, 20, 14, 0, 0, TAU);
+    ctx2.fill();
+    // Legs: thick paws.
+    ctx2.strokeStyle = PALETTE.bearDark;
+    ctx2.lineWidth = 7;
+    ctx2.lineCap = 'round';
+    for (const [lx, off] of [[-26, 0], [-10, 1], [12, 0], [26, 1]]) {
+      ctx2.beginPath();
+      ctx2.moveTo(lx, -14);
+      ctx2.lineTo(lx + Math.sin(state.time * 8 + w.phase + off * 2) * 4, 6);
+      ctx2.stroke();
+    }
+    // Head: broad, with round ears and a big snout.
+    ctx2.fillStyle = w.flash > 0 ? '#e8e8e8' : PALETTE.bearBrown;
+    ctx2.beginPath();
+    ctx2.arc(f * 40, -40, 17, 0, TAU);
+    ctx2.fill();
+    ctx2.fillStyle = PALETTE.bearDark;
+    ctx2.beginPath();
+    ctx2.arc(f * 32, -54, 6, 0, TAU);
+    ctx2.arc(f * 46, -55, 6, 0, TAU);
+    ctx2.fill();
+    ctx2.fillStyle = '#8a6a42';
+    ctx2.beginPath();
+    ctx2.arc(f * 32, -54, 3, 0, TAU);
+    ctx2.arc(f * 46, -55, 3, 0, TAU);
+    ctx2.fill();
+    // Snout + nose.
+    ctx2.fillStyle = '#8a6a42';
+    ctx2.beginPath();
+    ctx2.ellipse(f * 54, -34, 10, 7, 0, 0, TAU);
+    ctx2.fill();
+    ctx2.fillStyle = '#1a1a1a';
+    ctx2.beginPath();
+    ctx2.arc(f * 61, -36, 3.6, 0, TAU);
+    ctx2.fill();
+    // Glowing red eyes — the bear reads as danger at a glance, day or night.
+    if (state.phase === 'night') {
+      ctx2.save();
+      ctx2.globalCompositeOperation = 'lighter';
+      ctx2.fillStyle = 'rgba(255, 60, 40, 0.4)';
+      ctx2.beginPath();
+      ctx2.arc(f * 42, -46, 10, 0, TAU);
+      ctx2.arc(f * 50, -46, 10, 0, TAU);
+      ctx2.fill();
+      ctx2.restore();
+    }
+    ctx2.fillStyle = '#ff4a3a';
+    ctx2.beginPath();
+    ctx2.arc(f * 42, -46, 4.6, 0, TAU);
+    ctx2.arc(f * 50, -46, 4.2, 0, TAU);
+    ctx2.fill();
+    // Health bar when hurt.
+    if (w.health < w.maxHealth) {
+      ctx2.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx2.fillRect(-30, -72, 60, 6);
+      ctx2.fillStyle = '#ff5a4e';
+      ctx2.fillRect(-29, -71, 58 * clamp(w.health / w.maxHealth, 0, 1), 4);
+    }
+    ctx2.restore();
+  }
+
   function drawParticles(ctx2, state, ox, oy) {
     for (const pt of state.particles) {
       const sx = pt.x + ox;
@@ -761,6 +1094,25 @@ export function createRenderer(canvas) {
         ctx2.fillStyle = `rgba(190, 255, 120, ${a * pulse})`;
         ctx2.beginPath();
         ctx2.arc(sx, sy, pt.size * 1.4, 0, TAU);
+        ctx2.fill();
+        ctx2.restore();
+      } else if (pt.kind === 'rain') {
+        ctx2.strokeStyle = `rgba(170, 200, 255, ${a * 0.55})`;
+        ctx2.lineWidth = 1.6;
+        ctx2.beginPath();
+        ctx2.moveTo(sx, sy);
+        ctx2.lineTo(sx - 3, sy - pt.size * 3.2);
+        ctx2.stroke();
+      } else if (pt.kind === 'crystal') {
+        ctx2.save();
+        ctx2.globalCompositeOperation = 'lighter';
+        ctx2.fillStyle = `rgba(201, 167, 255, ${a})`;
+        ctx2.beginPath();
+        ctx2.moveTo(sx, sy - pt.size * 1.6);
+        ctx2.lineTo(sx + pt.size, sy);
+        ctx2.lineTo(sx, sy + pt.size * 1.6);
+        ctx2.lineTo(sx - pt.size, sy);
+        ctx2.closePath();
         ctx2.fill();
         ctx2.restore();
       } else if (pt.kind === 'chip') {
@@ -870,17 +1222,20 @@ export function createRenderer(canvas) {
     text(ctx, 'SCORE', 1000, 20, 12, '#9fb0c3', 'left');
     text(ctx, `★ ${state.score}`, 1000, 44, 22, PALETTE.gold, 'left');
     text(ctx, `🐺 ${state.wolvesDefeated} down`, 1150, 35, 14, '#e8ecff', 'left');
+    // Weather chip under the wolves count.
+    const stormy = state.weather.kind === 'rain';
+    text(ctx, stormy ? '⛈ STORM' : '☀ CLEAR', 1150, 58, 11, stormy ? '#9fc4ff' : '#ffd23e', 'left');
   }
 
   function drawObjectives(state) {
-    panel(ctx, 14, 76, 252, 300);
+    panel(ctx, 14, 76, 252, 336);
     text(ctx, 'OBJECTIVES', 139, 96, 17, PALETTE.gold, 'center');
     ctx.strokeStyle = 'rgba(201,162,39,0.5)';
     ctx.beginPath();
     ctx.moveTo(26, 110);
     ctx.lineTo(250, 110);
     ctx.stroke();
-    let y = 130;
+    let y = 128;
     state.missions.forEach((m, i) => {
       const current = i === state.currentMission && !m.done;
       const done = m.done;
@@ -906,16 +1261,76 @@ export function createRenderer(canvas) {
       if (!done && m.target > 1 && m.id !== 'fortify') text(ctx, `${m.progress}/${m.target}`, 246, y + 1, 11, '#9fb0c3', 'right');
       if (!done && m.id === 'fortify') text(ctx, `${m.progress}/2`, 246, y + 1, 11, '#9fb0c3', 'right');
       ctx.restore();
-      y += 26;
+      y += 24;
     });
     // Side quests, smaller.
     text(ctx, 'SIDE QUESTS', 139, y + 2, 11, '#9fb0c3', 'center');
-    y += 18;
+    y += 16;
     for (const m of state.sideMissions) {
       text(ctx, `${m.done ? '✓' : '○'} ${m.text}`, 26, y, 11, m.done ? '#7be495' : '#9fb0c3', 'left');
       if (!m.done) text(ctx, `${m.progress}/${m.target}`, 246, y, 11, '#9fb0c3', 'right');
-      y += 17;
+      y += 16;
     }
+  }
+
+  /** Bottom-left panel: a live run log (real events, newest last) plus camp
+   * status — fire fuel, Signal Fire, walls/traps and the phase countdown.
+   * It fills the empty bottom-left corner so every corner of the frame is
+   * informative, and it never covers the ranger in the middle. */
+  function drawBottomLeftPanel(state) {
+    const x = 14;
+    const y = 422;
+    panel(ctx, x, y, 252, 234);
+    text(ctx, '📜 RUN LOG', 139, y + 20, 14, PALETTE.gold, 'center');
+    ctx.strokeStyle = 'rgba(201,162,39,0.5)';
+    ctx.beginPath();
+    ctx.moveTo(26, y + 32);
+    ctx.lineTo(250, y + 32);
+    ctx.stroke();
+    const entries = state.log.slice(-4);
+    let ly = y + 48;
+    for (const entry of entries) {
+      const line = `${entry.stamp}: ${entry.text}`;
+      const shown = line.length > 40 ? line.slice(0, 37) + '…' : line;
+      text(ctx, shown, 26, ly, 11, '#c8d4e2', 'left');
+      ly += 16;
+    }
+    if (entries.length === 0) text(ctx, 'Nothing yet — go gather!', 26, ly, 11, '#9fb0c3', 'left');
+    ctx.strokeStyle = 'rgba(201,162,39,0.5)';
+    ctx.beginPath();
+    ctx.moveTo(26, y + 108);
+    ctx.lineTo(250, y + 108);
+    ctx.stroke();
+    text(ctx, '🏕 CAMP STATUS', 139, y + 126, 13, PALETTE.gold, 'center');
+    // Campfire fuel.
+    const campfire = state.structures.find((s) => s.kind === 'campfire');
+    if (campfire) {
+      const ratio = clamp(campfire.fuel / FIRE.maxFuel, 0, 1);
+      text(ctx, `🔥 Campfire: ${campfire.fuel > 0 ? `${Math.round(campfire.fuel)}s fuel` : 'OUT — press F!'}`, 26, y + 146, 11, campfire.fuel > 0 ? '#e8ecff' : '#ff8a7a', 'left');
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      roundRect(ctx, 26, y + 154, 228, 8, 4);
+      ctx.fill();
+      ctx.fillStyle = ratio > 0.35 ? '#ff9a2e' : '#ff5a4e';
+      if (ratio > 0.01) {
+        roundRect(ctx, 27, y + 155, 226 * ratio, 6, 3);
+        ctx.fill();
+      }
+    } else {
+      text(ctx, '🔥 No campfire yet — press 1 to build', 26, y + 146, 11, '#ff9f2e', 'left');
+    }
+    const signal = state.structures.find((s) => s.kind === 'signal');
+    const signalText = !signal ? '📶 Signal Fire: not built' : signal.fuel > 0 ? `📶 Signal Fire: LIT (${Math.round(signal.fuel)}s)` : '📶 Signal Fire: DARK — feed it!';
+    text(ctx, signalText, 26, y + 178, 11, signal && signal.fuel > 0 ? '#7be495' : '#e8ecff', 'left');
+    const count = (kind) => state.structures.filter((s) => s.kind === kind).length;
+    const walls = state.structures.filter((s) => s.kind === 'wall');
+    const wallHp = walls.reduce((sum, s) => sum + Math.max(0, Math.round(s.health)), 0);
+    text(ctx, `🧱 Walls ${walls.length} (${wallHp} HP)  •  🗡 Traps ${count('trap')}`, 26, y + 196, 11, '#c8d4e2', 'left');
+    text(ctx, `🔦 Torches ${count('torch')}  •  🫐 Gardens ${count('garden')}  •  🏭 Furnace ${count('furnace')}`, 26, y + 212, 11, '#c8d4e2', 'left');
+    // Phase countdown, so the next turn of the day/night cycle is always visible.
+    const left = state.phase === 'day'
+      ? `🌙 Night falls in ${Math.max(0, Math.ceil(DAY_LENGTH - state.phaseTime))}s`
+      : `☀️ Dawn in ${Math.max(0, Math.ceil(NIGHT_LENGTH - state.phaseTime))}s`;
+    text(ctx, left, 139, y + 228, 11, state.phase === 'day' ? '#9fc4ff' : '#ffd23e', 'center');
   }
 
   function drawRightPanel(state, mouseWorld) {
@@ -927,34 +1342,42 @@ export function createRenderer(canvas) {
       { key: 'stone', label: 'Stone', icon: '🪨', value: state.inventory.stone },
       { key: 'berries', label: 'Berries', icon: '🫐', value: state.inventory.berries },
       { key: 'herbs', label: 'Herbs', icon: '🌿', value: state.inventory.herbs },
+      { key: 'mushroom', label: 'Mushroom', icon: '🍄', value: state.inventory.mushroom },
+      { key: 'crystal', label: 'Crystal', icon: '💎', value: state.inventory.crystal },
       { key: 'torch', label: 'Torch', icon: '🔥', value: state.inventory.torch },
     ];
     slots.forEach((s, i) => {
-      const sx = x + 14 + (i % 3) * 80;
-      const sy = 112 + Math.floor(i / 3) * 62;
+      const sx = x + 10 + (i % 4) * 60;
+      const sy = 112 + Math.floor(i / 4) * 58;
       ctx.save();
       ctx.fillStyle = 'rgba(255,255,255,0.06)';
       ctx.strokeStyle = 'rgba(255,255,255,0.25)';
       ctx.lineWidth = 1;
-      roundRect(ctx, sx, sy, 72, 52, 6);
+      roundRect(ctx, sx, sy, 54, 50, 6);
       ctx.fill();
       ctx.stroke();
-      text(ctx, s.icon, sx + 36, sy + 17, 18, '#fff', 'center');
-      text(ctx, s.label, sx + 36, sy + 36, 10, '#c8d4e2', 'center');
-      text(ctx, `x${s.value}`, sx + 36, sy + 47, 11, '#ffd23e', 'center');
+      text(ctx, s.icon, sx + 27, sy + 15, 16, '#fff', 'center');
+      text(ctx, s.label, sx + 27, sy + 32, 9, '#c8d4e2', 'center');
+      text(ctx, `x${s.value}`, sx + 27, sy + 44, 11, '#ffd23e', 'center');
       ctx.restore();
     });
-    text(ctx, 'CRAFTING — press 1-4, then click to place', x + 14, 252, 11, '#9fb0c3', 'left');
+    text(ctx, 'CRAFTING — press 1-7, then click to place', x + 14, 238, 11, '#9fb0c3', 'left');
     const crafts = [
       { kind: 'campfire', desc: '5 Wood, 3 Stone' },
       { kind: 'wall', desc: '3 Wood' },
       { kind: 'trap', desc: '2 Wood, 2 Stone' },
       { kind: 'signal', desc: '15 Wood, 5 Stone' },
+      { kind: 'torch', desc: '2 Wood, 1 Crystal' },
+      { kind: 'garden', desc: '4 Wood, 2 Berries' },
+      { kind: 'furnace', desc: '5 Stone, 2 Crystal' },
     ];
-    let cy = 272;
+    let cy = 256;
     crafts.forEach((c, i) => {
       const cost = BUILD[c.kind];
-      const afford = state.inventory.wood >= cost.wood && state.inventory.stone >= cost.stone;
+      const afford = (state.inventory.wood ?? 0) >= (cost.wood ?? 0)
+        && (state.inventory.stone ?? 0) >= (cost.stone ?? 0)
+        && (state.inventory.crystal ?? 0) >= (cost.crystal ?? 0)
+        && (state.inventory.berries ?? 0) >= (cost.berries ?? 0);
       const selected = state.selectedBuild === i + 1;
       ctx.save();
       if (selected) {
@@ -970,26 +1393,27 @@ export function createRenderer(canvas) {
       ctx.fill();
       text(ctx, afford ? '✓' : '✕', x + 238, cy + 3, 11, '#101827', 'center');
       ctx.restore();
-      cy += 34;
+      cy += 30;
     });
     // Threat meter.
-    text(ctx, 'WOLF THREAT', x + 14, 424, 11, '#9fb0c3', 'left');
-    const threatRatio = clamp(state.threat / 8, 0, 1);
+    text(ctx, 'THREAT', x + 14, 480, 11, '#9fb0c3', 'left');
+    const threatRatio = clamp(state.threat / 10, 0, 1);
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    roundRect(ctx, x + 14, 432, 234, 12, 5);
+    roundRect(ctx, x + 14, 488, 234, 12, 5);
     ctx.fill();
     ctx.fillStyle = threatRatio > 0.5 ? '#ff5a4e' : threatRatio > 0.2 ? '#ff9f2e' : '#58d364';
     if (threatRatio > 0.01) {
-      roundRect(ctx, x + 15, 433, 232 * threatRatio, 10, 4);
+      roundRect(ctx, x + 15, 489, 232 * threatRatio, 10, 4);
       ctx.fill();
     }
     ctx.restore();
-    text(ctx, state.threat === 0 ? 'Calm… for now' : `${state.threat} wolf${state.threat > 1 ? 'ves' : ''} near!`, x + 14, 458, 11, threatRatio > 0.4 ? '#ff8a7a' : '#c8d4e2', 'left');
+    const bearText = state.bears.length > 0 ? ` + ${state.bears.length} bear${state.bears.length > 1 ? 's' : ''}` : '';
+    text(ctx, state.threat === 0 ? 'Calm… for now' : `${state.threat} threat${state.threat > 1 ? 's' : ''} near!${bearText}`, x + 14, 514, 11, threatRatio > 0.4 ? '#ff8a7a' : '#c8d4e2', 'left');
     // Mini-map.
-    text(ctx, 'MAP', x + 14, 478, 11, '#9fb0c3', 'left');
+    text(ctx, 'MAP', x + 14, 532, 11, '#9fb0c3', 'left');
     const mx = x + 14;
-    const my = 486;
+    const my = 540;
     const mw = 234;
     const mh = 88;
     ctx.save();
@@ -1020,6 +1444,12 @@ export function createRenderer(canvas) {
       ctx.arc(sx(w.x), sy(w.y), 2.5, 0, TAU);
       ctx.fill();
     }
+    for (const b of state.bears) {
+      ctx.fillStyle = '#ff8a3a';
+      ctx.beginPath();
+      ctx.arc(sx(b.x), sy(b.y), 4, 0, TAU);
+      ctx.fill();
+    }
     ctx.fillStyle = '#58d364';
     ctx.beginPath();
     ctx.arc(sx(state.player.x), sy(state.player.y), 3.5, 0, TAU);
@@ -1030,12 +1460,12 @@ export function createRenderer(canvas) {
     ctx.arc(sx(state.player.x), sy(state.player.y), 5.5, 0, TAU);
     ctx.stroke();
     ctx.restore();
-    text(ctx, '● you  ● fire  ● wolf  ● resource', x + 14, 582, 9, '#9fb0c3', 'left');
+    text(ctx, '● you  ● fire  ● wolf  ● bear  ● resource', x + 14, 636, 9, '#9fb0c3', 'left');
   }
 
   function drawBottomBar(state) {
     panel(ctx, 8, 668, FIELD.width - 16, 44, PALETTE.panelEdgeDim);
-    text(ctx, '[W][A][S][D] MOVE   •   [E] GATHER   •   [Q] EAT   •   [F] FEED FIRE   •   [SPACE] AXE   •   [1-4] BUILD', 640, 690, 14, '#e8ecff', 'center');
+    text(ctx, '[W][A][S][D] MOVE   •   [E] GATHER   •   [Q] EAT   •   [F] FEED FIRE   •   [SPACE] AXE   •   [1-7] BUILD', 640, 690, 14, '#e8ecff', 'center');
   }
 
   function drawBanner(state) {
@@ -1044,43 +1474,43 @@ export function createRenderer(canvas) {
     const b = state.banner;
     ctx.save();
     ctx.globalAlpha = alpha;
-    const w = 640;
+    const w = 720;
     const x = (FIELD.width - w) / 2;
-    const y = 480;
+    const y = 468;
     // Ribbon.
     ctx.fillStyle = '#a3271b';
     ctx.beginPath();
-    ctx.moveTo(x - 26, y + 8);
-    ctx.lineTo(x + 6, y + 8);
-    ctx.lineTo(x + 6, y + 58);
-    ctx.lineTo(x - 26, y + 58);
-    ctx.lineTo(x - 10, y + 33);
+    ctx.moveTo(x - 26, y + 10);
+    ctx.lineTo(x + 6, y + 10);
+    ctx.lineTo(x + 6, y + 70);
+    ctx.lineTo(x - 26, y + 70);
+    ctx.lineTo(x - 10, y + 40);
     ctx.closePath();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(x + w + 26, y + 8);
-    ctx.lineTo(x + w - 6, y + 8);
-    ctx.lineTo(x + w - 6, y + 58);
-    ctx.lineTo(x + w + 26, y + 58);
-    ctx.lineTo(x + w + 10, y + 33);
+    ctx.moveTo(x + w + 26, y + 10);
+    ctx.lineTo(x + w - 6, y + 10);
+    ctx.lineTo(x + w - 6, y + 70);
+    ctx.lineTo(x + w + 26, y + 70);
+    ctx.lineTo(x + w + 10, y + 40);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#c93a24';
-    roundRect(ctx, x, y, w, 66, 6);
+    roundRect(ctx, x, y, w, 80, 6);
     ctx.fill();
     ctx.strokeStyle = '#ffd23e';
     ctx.lineWidth = 3;
-    roundRect(ctx, x, y, w, 66, 6);
+    roundRect(ctx, x, y, w, 80, 6);
     ctx.stroke();
-    ctx.font = 'bold 40px Trebuchet MS, sans-serif';
+    ctx.font = 'bold 48px Trebuchet MS, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.lineWidth = 7;
+    ctx.lineWidth = 8;
     ctx.strokeStyle = '#5d120a';
-    ctx.strokeText(b.title, FIELD.width / 2, y + 26);
+    ctx.strokeText(b.title, FIELD.width / 2, y + 32);
     ctx.fillStyle = '#ffd23e';
-    ctx.fillText(b.title, FIELD.width / 2, y + 26);
-    if (b.subtitle) text(ctx, b.subtitle, FIELD.width / 2, y + 52, 13, '#ffe9c4', 'center');
+    ctx.fillText(b.title, FIELD.width / 2, y + 32);
+    if (b.subtitle) text(ctx, b.subtitle, FIELD.width / 2, y + 64, 14, '#ffe9c4', 'center');
     ctx.restore();
   }
 
@@ -1109,9 +1539,12 @@ export function createRenderer(canvas) {
 
   function drawBuildGhost(state, mouseWorld, ox, oy) {
     if (state.selectedBuild < 1) return;
-    const kind = ['campfire', 'wall', 'trap', 'signal'][state.selectedBuild - 1];
+    const kind = ['campfire', 'wall', 'trap', 'signal', 'torch', 'garden', 'furnace'][state.selectedBuild - 1];
     const cost = BUILD[kind];
-    const afford = state.inventory.wood >= cost.wood && state.inventory.stone >= cost.stone;
+    const afford = (state.inventory.wood ?? 0) >= (cost.wood ?? 0)
+      && (state.inventory.stone ?? 0) >= (cost.stone ?? 0)
+      && (state.inventory.crystal ?? 0) >= (cost.crystal ?? 0)
+      && (state.inventory.berries ?? 0) >= (cost.berries ?? 0);
     // Ghost position is in world coords; convert to screen coords with the camera offset.
     const gx = (mouseWorld ? mouseWorld.x : state.player.x + state.player.facing * 100) + ox;
     const gy = (mouseWorld ? mouseWorld.y : state.player.y + 40) + oy;
@@ -1127,7 +1560,12 @@ export function createRenderer(canvas) {
     ctx.font = 'bold 13px Trebuchet MS, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = afford ? '#7be495' : '#ff8a7a';
-    ctx.fillText(`${cost.name} — ${cost.wood} wood${cost.stone ? `, ${cost.stone} stone` : ''} (click to place)`, gx, gy - 44);
+    const parts = [];
+    if (cost.wood) parts.push(`${cost.wood} wood`);
+    if (cost.stone) parts.push(`${cost.stone} stone`);
+    if (cost.crystal) parts.push(`${cost.crystal} crystal`);
+    if (cost.berries) parts.push(`${cost.berries} berries`);
+    ctx.fillText(`${cost.name} — ${parts.join(', ')} (click to place)`, gx, gy - 44);
     ctx.restore();
   }
 
@@ -1147,6 +1585,17 @@ export function createRenderer(canvas) {
         const hr = FIRE.glowRadius * (s.kind === 'signal' ? 1.7 : 1.3);
         const g = ctx.createRadialGradient(s.x + ox, s.y + oy, 20, s.x + ox, s.y + oy, hr);
         g.addColorStop(0, 'rgba(0,0,0,0.9)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(s.x + ox, s.y + oy, hr, 0, TAU);
+        ctx.fill();
+      }
+      // Torch posts and furnaces punch smaller warm holes in the dark too.
+      if (s.kind === 'torch' || s.kind === 'furnace') {
+        const hr = s.kind === 'torch' ? 170 : 210;
+        const g = ctx.createRadialGradient(s.x + ox, s.y + oy, 10, s.x + ox, s.y + oy, hr);
+        g.addColorStop(0, 'rgba(0,0,0,0.85)');
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g;
         ctx.beginPath();
@@ -1194,6 +1643,8 @@ export function createRenderer(canvas) {
       if (r.kind === 'tree') drawTree(ctx, r, sx, sy, state);
       else if (r.kind === 'rock') drawRock(ctx, r, sx, sy);
       else if (r.kind === 'bush') drawBush(ctx, r, sx, sy, state);
+      else if (r.kind === 'mushroom') drawMushroomNode(ctx, r, sx, sy, state);
+      else if (r.kind === 'crystal') drawCrystal(ctx, r, sx, sy, state);
       else drawHerb(ctx, r, sx, sy, state);
     } });
     for (const s of state.structures) drawables.push({ y: s.y, draw: () => {
@@ -1207,6 +1658,12 @@ export function createRenderer(canvas) {
       const sy = w.y + oy;
       if (sx < -80 || sx > FIELD.width + 80 || sy < -80 || sy > FIELD.height + 80) return;
       drawWolf(ctx, w, sx, sy, state);
+    } });
+    for (const b of state.bears) drawables.push({ y: b.y, draw: () => {
+      const sx = b.x + ox;
+      const sy = b.y + oy;
+      if (sx < -100 || sx > FIELD.width + 100 || sy < -100 || sy > FIELD.height + 100) return;
+      drawBear(ctx, b, sx, sy, state);
     } });
     drawables.push({ y: state.player.y, draw: () => drawRanger(ctx, state.player, state.player.x + ox, state.player.y + oy, state) });
     drawables.sort((a, b) => a.y - b.y);
@@ -1264,13 +1721,38 @@ export function createRenderer(canvas) {
       }
       // Firelight rim-light on the ranger, on top of the night tint: warm glow
       // around him so the red cloak reads at a glance on a dark night. The
-      // ranger (and the wolves) are re-drawn at full brightness on top of the
-      // tint — the same trick as the flames — or the tint swallows them.
+      // ranger (and the wolves and bears) are re-drawn at full brightness on
+      // top of the tint — the same trick as the flames — or the tint swallows them.
       for (const w of state.wolves) {
         const wx = w.x + ox;
         const wy = w.y + oy;
         if (wx < -80 || wx > FIELD.width + 80 || wy < -80 || wy > FIELD.height + 80) continue;
         drawWolf(ctx, w, wx, wy, state);
+      }
+      for (const b of state.bears) {
+        const bx = b.x + ox;
+        const by = b.y + oy;
+        if (bx < -100 || bx > FIELD.width + 100 || by < -100 || by > FIELD.height + 100) continue;
+        drawBear(ctx, b, bx, by, state);
+      }
+      // Torch posts and furnaces glow again on top of the tint.
+      for (const s of state.structures) {
+        if (s.kind !== 'torch' && s.kind !== 'furnace') continue;
+        const sx = s.x + ox;
+        const sy = s.y + oy;
+        if (sx < -100 || sx > FIELD.width + 100 || sy < -100 || sy > FIELD.height + 100) continue;
+        const radius = s.kind === 'torch' ? 60 : 80;
+        const g = ctx.createRadialGradient(sx, sy - 20, 6, sx, sy - 20, radius);
+        g.addColorStop(0, 'rgba(255, 170, 60, 0.3)');
+        g.addColorStop(1, 'rgba(255, 120, 30, 0)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(sx, sy - 20, radius, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+        if (s.kind === 'torch') drawFlames(ctx, sx, sy - 8, 20, Math.sin(state.time * 11 + s.x) * 0.12);
       }
       drawRanger(ctx, state.player, state.player.x + ox, state.player.y + oy, state);
       if (state.phase === 'night') {
@@ -1301,16 +1783,17 @@ export function createRenderer(canvas) {
     panel(ctx, 290, 110, 700, 150, PALETTE.panelEdge);
     text(ctx, 'EMBERWOOD', 640, 168, 64, PALETTE.gold, 'center');
     text(ctx, '— SURVIVE THE NIGHT —', 640, 216, 20, '#f2ead8', 'center');
-    text(ctx, 'A ranger, an axe, and five nights of wolves. Build a Signal Fire. Go home.', 640, 242, 15, '#c8d4e2', 'center');
-    panel(ctx, 390, 300, 500, 190, PALETTE.panelEdgeDim);
+    text(ctx, 'A ranger, an axe, and seven nights of wolves and bears. Build a Signal Fire. Go home.', 640, 242, 15, '#c8d4e2', 'center');
+    panel(ctx, 390, 300, 500, 210, PALETTE.panelEdgeDim);
     text(ctx, 'HOW TO SURVIVE', 640, 324, 16, PALETTE.gold, 'center');
     const lines = [
       'WASD / Arrows — move through the forest',
       'E — chop, mine & pick (stand close, watch the prompt)',
-      'Q — eat berries    •    F — feed the campfire wood',
-      'SPACE / Click — swing your axe at wolves',
-      '1-4 — choose what to build, then click to place it',
-      'Survive 5 nights. Keep the Signal Fire lit at dawn of day 6.',
+      'Q — eat berries or mushrooms    •    F — feed the campfire wood',
+      'SPACE / Click — swing your axe at wolves and bears',
+      '1-7 — choose what to build, then click to place it',
+      'Survive 7 nights. Keep the Signal Fire lit at dawn of day 8.',
+      'New: bears, storms, mushrooms & crystals, torch posts, gardens, furnace',
     ];
     lines.forEach((line, i) => text(ctx, line, 640, 350 + i * 24, 14, '#e8ecff', 'center'));
     const pulse = 0.6 + 0.4 * Math.sin(state.time * 3);
@@ -1319,13 +1802,14 @@ export function createRenderer(canvas) {
     text(ctx, 'PRESS SPACE OR CLICK TO BEGIN', 640, 540, 24, '#ffd23e', 'center');
     ctx.restore();
     if (best > 0) text(ctx, `Best score: ${best}`, 640, 580, 15, '#9fb0c3', 'center');
-    text(ctx, 'Day 75 s  •  Night 60 s  •  Wolves hunt after dark  •  Fire keeps you warm', 640, 660, 13, '#9fb0c3', 'center');
+    text(ctx, 'Day 75 s  •  Night 60 s  •  Wolves + bears hunt after dark  •  Storms, mushrooms & crystals', 640, 660, 13, '#9fb0c3', 'center');
   }
 
   function drawPaused(state) {
     drawWorld(state, null);
     drawTopBar(state);
     drawObjectives(state);
+    drawBottomLeftPanel(state);
     drawRightPanel(state, null);
     drawBottomBar(state);
     ctx.fillStyle = 'rgba(6,12,26,0.6)';
@@ -1344,7 +1828,7 @@ export function createRenderer(canvas) {
     const won = state.won;
     text(ctx, won ? 'RESCUED!' : 'THE FOREST KEEPS YOU…', 640, 84, 40, won ? PALETTE.gold : '#ff8a7a', 'center');
     text(ctx, won
-      ? 'The Signal Fire blazed at dawn of day 6 — a rescue party found you.'
+      ? 'The Signal Fire blazed at dawn of day 8 — a rescue party found you.'
       : 'Your strength gave out in Emberwood. The wolves howl on.', 640, 116, 15, '#e8ecff', 'center');
     // Grade medal.
     ctx.save();
@@ -1371,7 +1855,7 @@ export function createRenderer(canvas) {
       ['SCORE', `${state.score}`],
       ['DAYS SURVIVED', `${state.stats.daysSurvived}`],
       ['NIGHTS', `${state.stats.nights}`],
-      ['WOLVES DOWN', `${state.stats.wolves}`],
+      ['FOES DOWN', `${state.stats.wolves + (state.stats.bears ?? 0)}`],
       ['RESOURCES', `${state.stats.gathered}`],
       ['BUILT', `${state.stats.built}`],
     ];
@@ -1428,10 +1912,16 @@ export function createRenderer(canvas) {
     drawWorld(state, mouseWorld);
     drawTopBar(state);
     drawObjectives(state);
+    drawBottomLeftPanel(state);
     drawRightPanel(state, mouseWorld);
     drawBottomBar(state);
     drawBanner(state);
     drawToasts(state);
+    // Lightning: a brief white wash over the whole frame when a bolt strikes.
+    if (state.weather.flash > 0) {
+      ctx.fillStyle = `rgba(220, 230, 255, ${clamp(state.weather.flash / WEATHER.flashSeconds, 0, 1) * 0.28})`;
+      ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    }
   }
 
   return { draw, drawWorld };
