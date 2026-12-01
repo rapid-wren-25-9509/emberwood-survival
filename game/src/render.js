@@ -157,7 +157,12 @@ export function createRenderer(canvas) {
   }
 
   function drawTree(ctx2, r, sx, sy, state) {
+    // Pines TOWER over the ranger: the footprint stays the same, but the
+    // trunk and tiers stretch ~2.2x taller, so a mature pine is 2-3x the
+    // ranger's ~96 px height (saplings stay short). Width is unchanged, so
+    // the trees read as tall narrow pines, not fat blobs.
     const s = r.size * 1.18;
+    const h = s * 2.2;
     const sway = Math.sin(state.time * 0.9 + r.sway) * 2.5 * s;
     const depleted = r.yields <= 0;
     const greens = ['#2c5a34', '#356b3d', '#2a4f3a'];
@@ -172,7 +177,7 @@ export function createRenderer(canvas) {
     ctx2.fill();
     // Trunk.
     ctx2.fillStyle = depleted ? '#4a3520' : '#5d3f24';
-    ctx2.fillRect(-4 * s, -14 * s, 8 * s, 18 * s);
+    ctx2.fillRect(-4 * s, -14 * h, 8 * s, 18 * h);
     // Three layered pine tiers; shape 0 tall, 1 wide, 2 slim.
     const tiers = r.shape === 1
       ? [[-30, -8, 30, -34], [-24, -26, 24, -52], [-16, -44, 16, -70]]
@@ -183,23 +188,23 @@ export function createRenderer(canvas) {
       const [x0, y0, x1, y1] = tiers[i];
       ctx2.fillStyle = i === 0 ? dark : green;
       ctx2.beginPath();
-      ctx2.moveTo(x0 * s + sway * (i * 0.3), y0 * s);
-      ctx2.lineTo((x0 + x1) / 2 * s + sway, y1 * s);
-      ctx2.lineTo(x1 * s + sway * (i * 0.3), y0 * s);
+      ctx2.moveTo(x0 * s + sway * (i * 0.3), y0 * h);
+      ctx2.lineTo((x0 + x1) / 2 * s + sway, y1 * h);
+      ctx2.lineTo(x1 * s + sway * (i * 0.3), y0 * h);
       ctx2.closePath();
       ctx2.fill();
     }
     // Snow-dusted tips at night, pinecones.
     ctx2.fillStyle = '#8a6a3d';
     ctx2.beginPath();
-    ctx2.arc(-8 * s, -30 * s, 2.4, 0, TAU);
-    ctx2.arc(9 * s, -44 * s, 2.4, 0, TAU);
+    ctx2.arc(-8 * s, -30 * h, 2.4, 0, TAU);
+    ctx2.arc(9 * s, -44 * h, 2.4, 0, TAU);
     ctx2.fill();
     if (depleted) {
       ctx2.fillStyle = '#caa06a';
       ctx2.font = `bold 11px Trebuchet MS, sans-serif`;
       ctx2.textAlign = 'center';
-      ctx2.fillText('REGROWING…', 0, -84 * s);
+      ctx2.fillText('REGROWING…', 0, -84 * h);
     }
     ctx2.restore();
   }
@@ -1181,7 +1186,11 @@ export function createRenderer(canvas) {
     for (const r of state.resources) drawables.push({ y: r.y, draw: () => {
       const sx = r.x + ox;
       const sy = r.y + oy;
-      if (sx < -90 || sx > FIELD.width + 90 || sy < -110 || sy > FIELD.height + 110) return;
+      if (sx < -90 || sx > FIELD.width + 90) return;
+      // A pine's canopy reaches ~300 px above its base, so a tree just below
+      // the screen still shows its top — give trees a deeper bottom margin.
+      const below = r.kind === 'tree' ? 340 : 110;
+      if (sy < -110 || sy > FIELD.height + below) return;
       if (r.kind === 'tree') drawTree(ctx, r, sx, sy, state);
       else if (r.kind === 'rock') drawRock(ctx, r, sx, sy);
       else if (r.kind === 'bush') drawBush(ctx, r, sx, sy, state);
@@ -1202,6 +1211,9 @@ export function createRenderer(canvas) {
     drawables.push({ y: state.player.y, draw: () => drawRanger(ctx, state.player, state.player.x + ox, state.player.y + oy, state) });
     drawables.sort((a, b) => a.y - b.y);
     for (const d of drawables) d.draw();
+    // The ranger is never hidden behind a towering pine: re-drawn on top in
+    // daylight too (the night branch below already does this after the tint).
+    if (darkness(state) <= 0.1) drawRanger(ctx, state.player, state.player.x + ox, state.player.y + oy, state);
     // Fireflies drift over the world at night.
     if (state.phase === 'night') {
       for (const f of state.fireflies) {

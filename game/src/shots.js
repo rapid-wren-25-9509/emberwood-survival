@@ -117,6 +117,9 @@ export function stageShot(name, world) {
     const tree = state.resources.find((r) => r.kind === 'tree' && r.yields > 0 && Math.abs(r.x - 1130) < 60 && Math.abs(r.y - 630) < 60);
     state.gatherTarget = tree ?? null;
     if (tree) {
+      // The gather tree must read as a proper pine next to the ranger, never
+      // a sapling — force it to a mature size for this shot.
+      tree.size = Math.max(tree.size, 1.15);
       state.player.x = tree.x - 75;
       state.player.y = tree.y + 25;
     }

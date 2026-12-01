@@ -47,7 +47,9 @@ function generateWorld(rng) {
     const p = randomPointInWorld(rng, 70);
     if (distance(p.x, p.y, startX, startY) < 260) continue;
     const zone = zoneAt(p.x, p.y);
-    const size = randomPick(rng, [0.8, 1, 1, 1.2, 1.45]);
+    // Size spread: saplings (shorter than the ranger) up to huge old pines
+    // ~3x the ranger's height, so the scale reads at a glance.
+    const size = randomPick(rng, [0.4, 0.6, 0.9, 1.0, 1.0, 1.15, 1.3, 1.5]);
     resources.push({
       kind: 'tree', x: p.x, y: p.y, size,
       yields: RESOURCE.treeYields, maxYields: RESOURCE.treeYields,
@@ -57,7 +59,7 @@ function generateWorld(rng) {
     if (zone === 'forest' && rng() < 0.35) {
       const q = randomPointInWorld(rng, 70);
       if (distance(q.x, q.y, startX, startY) > 260) {
-        resources.push({ kind: 'tree', x: q.x, y: q.y, size: randomPick(rng, [0.7, 0.9, 1.1]), yields: RESOURCE.treeYields, maxYields: RESOURCE.treeYields, shape: randomInt(rng, 0, 2), hue: randomInt(rng, 0, 2), respawnIn: 0, sway: rng() * TAU, zone });
+        resources.push({ kind: 'tree', x: q.x, y: q.y, size: randomPick(rng, [0.5, 0.8, 1.0, 1.2]), yields: RESOURCE.treeYields, maxYields: RESOURCE.treeYields, shape: randomInt(rng, 0, 2), hue: randomInt(rng, 0, 2), respawnIn: 0, sway: rng() * TAU, zone });
       }
     }
   }
