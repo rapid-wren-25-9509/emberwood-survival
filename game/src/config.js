@@ -10,10 +10,10 @@ export const WORLD = { width: 2560, height: 1440 };
 /** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
 export const STEP = 1 / 60;
 
-/** Day lasts 75 s, night 60 s. Survive 5 nights; dawn of day 6 with the Signal Fire lit wins. */
+/** Day lasts 75 s, night 60 s. Survive 7 nights; dawn of day 8 with the Signal Fire lit wins. */
 export const DAY_LENGTH = 75;
 export const NIGHT_LENGTH = 60;
-export const NIGHTS_TO_WIN = 5;
+export const NIGHTS_TO_WIN = 7;
 
 export const PLAYER = {
   radius: 26,
@@ -40,6 +40,8 @@ export const METERS = {
   healthFreezePerSecond: 4,
   eatBerryHunger: 26,
   eatBerryHealth: 6,
+  eatMushroomHunger: 10,
+  eatMushroomHealth: 18,
 };
 
 export const WOLF = {
@@ -57,6 +59,33 @@ export const WOLF = {
   spawnCap: 12,
 };
 
+/** The bear: a second night threat from night 2. Slow, huge, very tough, and
+ * it does NOT fear the fire — it smashes straight through the camp. */
+export const BEAR = {
+  radius: 34,
+  speed: 82,
+  speedPerNight: 4,
+  maxSpeed: 105,
+  health: 260,
+  healthPerNight: 40,
+  biteDamage: 20,
+  biteCooldown: 1.6,
+  /** First bear appears on this night; one more every two nights after. */
+  firstNight: 2,
+  spawnCap: 3,
+};
+
+/** Weather: nights from night 2 can turn stormy — rain streaks, lightning
+ * flashes, and the cold bites harder while the storm lasts. */
+export const WEATHER = {
+  rainChanceFromNight: 2,
+  rainChance: 0.45,
+  lightningMinGap: 6,
+  lightningMaxGap: 13,
+  flashSeconds: 0.28,
+  rainWarmthDrainExtra: 0.25,
+};
+
 export const FIRE = {
   /** A lit campfire burns this many seconds per unit of wood fed. */
   fuelPerWood: 26,
@@ -71,6 +100,12 @@ export const BUILD = {
   wall: { name: 'Wall', key: '2', wood: 3, stone: 0, radius: 30 },
   trap: { name: 'Spike Trap', key: '3', wood: 2, stone: 2, radius: 30 },
   signal: { name: 'Signal Fire', key: '4', wood: 15, stone: 5, radius: 40 },
+  /** A permanent light post: glows all night, no fuel needed. */
+  torch: { name: 'Torch Post', key: '5', wood: 2, stone: 0, crystal: 1, radius: 26 },
+  /** Grows berries on its own — harvests itself into your pack over time. */
+  garden: { name: 'Berry Garden', key: '6', wood: 4, stone: 0, berries: 2, radius: 30 },
+  /** A permanent heat source: keeps you warm nearby, no fuel needed. */
+  furnace: { name: 'Stone Furnace', key: '7', wood: 0, stone: 5, crystal: 2, radius: 32 },
 };
 
 export const RESOURCE = {
@@ -78,6 +113,8 @@ export const RESOURCE = {
   rockYields: 4,
   bushYields: 4,
   herbYields: 3,
+  mushroomYields: 3,
+  crystalYields: 2,
   respawnSeconds: 45,
 };
 
@@ -88,13 +125,15 @@ export const MISSIONS = [
   { id: 'fortify', text: 'Build a wall + a spike trap', target: 2 },
   { id: 'signal-supplies', text: 'Gather 15 wood + 5 stone', target: 1 },
   { id: 'signal', text: 'Build the Signal Fire', target: 1 },
-  { id: 'dawn6', text: 'Survive 5 nights, Signal Fire lit', target: 1 },
+  { id: 'dawn8', text: 'Survive 7 nights, Signal Fire lit', target: 1 },
 ];
 
 export const SIDE_MISSIONS = [
   { id: 'wolves5', text: 'Defeat 5 wolves', target: 5 },
   { id: 'berries20', text: 'Gather 20 berries', target: 20 },
   { id: 'build3', text: 'Build 3 structures', target: 3 },
+  { id: 'mushrooms10', text: 'Gather 10 mushrooms', target: 10 },
+  { id: 'bears2', text: 'Defeat 2 bears', target: 2 },
 ];
 
 export const PALETTE = {
@@ -118,6 +157,10 @@ export const PALETTE = {
   fireYellow: '#ffd23e',
   wolfGrey: '#3d4550',
   wolfDark: '#232a33',
+  bearBrown: '#5d3f24',
+  bearDark: '#3a2716',
+  crystalPurple: '#c9a7ff',
+  mushroomRed: '#d94f3d',
 };
 
 export const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
