@@ -57,7 +57,7 @@ function beginRun() {
   audio.unlock();
   startRun(world);
   screen = SCREEN_PLAY;
-  announce('Playing. Survive 5 nights and light the Signal Fire.');
+  announce('Playing. Survive 7 nights and light the Signal Fire.');
 }
 
 function backToTitle() {

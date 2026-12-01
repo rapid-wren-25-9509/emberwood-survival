@@ -25,6 +25,9 @@ export function createInput(canvas, onPress) {
     Digit2: ACTION_BUILD_SELECT,
     Digit3: ACTION_BUILD_SELECT,
     Digit4: ACTION_BUILD_SELECT,
+    Digit5: ACTION_BUILD_SELECT,
+    Digit6: ACTION_BUILD_SELECT,
+    Digit7: ACTION_BUILD_SELECT,
   };
 
   function logicalPosition(event) {
@@ -41,7 +44,7 @@ export function createInput(canvas, onPress) {
     keys.add(event.code);
     const action = codeToAction[event.code];
     if (action) onPress(action, event.code);
-    // Build selection keys 1-4 are handled by the game through `isDown`.
+    // Build selection keys 1-7 are handled by the game through `isDown`.
   }
 
   function onKeyUp(event) {

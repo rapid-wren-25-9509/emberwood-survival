@@ -25,14 +25,16 @@ function stageCamp(state, day, night) {
   state.camera.y = cy + 40;
   state.day = day;
   state.nightCount = night;
-  state.inventory = { wood: 12, stone: 8, berries: 7, herbs: 4, torch: 1 };
-  state.gathered = { wood: 24, stone: 9, berries: 12, herbs: 5 };
-  state.stats.gathered = 50;
-  state.stats.built = 4;
-  state.builtCount = 4;
-  state.score = 1250;
+  state.inventory = { wood: 12, stone: 8, berries: 7, herbs: 4, torch: 1, mushroom: 5, crystal: 3 };
+  state.gathered = { wood: 24, stone: 9, berries: 12, herbs: 5, mushroom: 8, crystal: 4 };
+  state.stats.gathered = 67;
+  state.stats.built = 7;
+  state.builtCount = 7;
+  state.score = 1680;
   state.wolvesDefeated = 3;
   state.stats.wolves = 3;
+  state.bearsDefeated = 1;
+  state.stats.bears = 1;
   state.structures = [];
   placeStructure(state, 'campfire', cx, cy - 30, FIRE.startFuel);
   placeStructure(state, 'wall', cx - 210, cy - 120, 0);
@@ -40,6 +42,10 @@ function stageCamp(state, day, night) {
   placeStructure(state, 'trap', cx + 190, cy + 90, 0);
   placeStructure(state, 'trap', cx + 150, cy - 170, 0);
   placeStructure(state, 'signal', cx + 280, cy - 100, FIRE.startFuel);
+  placeStructure(state, 'torch', cx - 260, cy + 30, 0);
+  placeStructure(state, 'torch', cx + 320, cy + 40, 0);
+  placeStructure(state, 'garden', cx - 200, cy + 230, 0);
+  placeStructure(state, 'furnace', cx + 420, cy - 100, 0);
   // Missions: first two done, fortify in progress.
   state.missions[0].done = true;
   state.missions[0].progress = 10;
@@ -51,17 +57,30 @@ function stageCamp(state, day, night) {
   state.sideMissions[1].progress = 12;
   state.sideMissions[2].progress = 3;
   state.sideMissions[2].done = true;
+  state.sideMissions[3].progress = 8;
+  state.sideMissions[4].progress = 1;
 }
 
 /** Wolves circling the camp, at fixed spots so the cover is the same every time. */
 function stageWolves(state, spots) {
   state.wolves = spots.map(([x, y], i) => ({
-    x, y,
+    kind: 'wolf', x, y,
     health: 70, maxHealth: 70,
     speed: 132, biteTimer: 0, flash: 0, knockX: 0, knockY: 0, dead: false,
     howl: 1, phase: i * 1.7, facing: x < state.player.x ? 1 : -1, state: 'hunt',
   }));
-  state.threat = state.wolves.length;
+  state.threat = state.wolves.length + state.bears.length;
+}
+
+/** A bear looming at the edge of the firelight. */
+function stageBears(state, spots) {
+  state.bears = spots.map(([x, y], i) => ({
+    kind: 'bear', x, y,
+    health: 260, maxHealth: 260,
+    speed: 82, biteTimer: 0, flash: 0, knockX: 0, knockY: 0, dead: false,
+    howl: 1, phase: i * 2.3, facing: x < state.player.x ? 1 : -1, state: 'hunt',
+  }));
+  state.threat = state.wolves.length + state.bears.length;
 }
 
 /** Run a few fixed steps so embers, smoke and fireflies are already in the air. */
@@ -80,29 +99,30 @@ function settle(world, seconds) {
 export function stageShot(name, world) {
   const state = world.state;
   if (name === 'results') {
-    stageCamp(state, 6, 5);
+    stageCamp(state, 8, 7);
     state.phase = 'day';
     state.phaseTime = 10;
     state.phaseProgress = 0.13;
     state.screen = 'results';
     state.won = true;
     state.lost = false;
-    state.grade = 'A';
-    state.score = 3420;
-    state.stats = { daysSurvived: 5, wolves: 8, gathered: 87, built: 6, nights: 5 };
-    state.wolvesDefeated = 8;
+    state.grade = 'S';
+    state.score = 4180;
+    state.stats = { daysSurvived: 7, wolves: 9, bears: 2, gathered: 124, built: 9, nights: 7 };
+    state.wolvesDefeated = 9;
+    state.bearsDefeated = 2;
     state.runLog = [
       'Day 1: You wake in Emberwood, axe in hand.',
       'Day 1: Mission complete: Gather 10 wood.',
       'Day 1: Built a Campfire.',
       'Night 1: 3 wolves come out of the dark...',
-      'Night 1: You drove off a wolf with your axe.',
-      'Day 2: Dawn of day 2. You survived the night!',
+      'Night 2: A storm rolls in. A bear crashes out of the dark...',
+      'Night 2: You drove off a bear with your axe.',
       'Day 3: Mission complete: Build a wall + a spike trap.',
       'Day 5: Built a Signal Fire.',
-      'Day 6: RESCUED! The Signal Fire guided the rescue party home.',
+      'Day 8: RESCUED! The Signal Fire guided the rescue party home.',
     ];
-    return { screen: SCREEN_OVER, best: 3420 };
+    return { screen: SCREEN_OVER, best: 4180 };
   }
   if (name === 'day') {
     stageCamp(state, 2, 1);
@@ -122,6 +142,10 @@ export function stageShot(name, world) {
       tree.size = Math.max(tree.size, 1.15);
       state.player.x = tree.x - 75;
       state.player.y = tree.y + 25;
+      // New gatherables in frame: a mushroom cluster and a crystal shard
+      // just past the tree, so the day shot shows the wider resource set.
+      state.resources.push({ kind: 'mushroom', x: tree.x + 120, y: tree.y - 60, size: 1.2, yields: 3, maxYields: 3, shape: 0, hue: 0, respawnIn: 0, sway: 0.5, zone: 'forest' });
+      state.resources.push({ kind: 'crystal', x: tree.x + 190, y: tree.y + 90, size: 1.2, yields: 2, maxYields: 2, shape: 0, hue: 0, respawnIn: 0, sway: 0, zone: 'forest' });
     }
     showBanner(state, 'DAY 2 — DAWN', 'You survived the night! Gather and build.', 99);
     settle(world, 1.2);
@@ -129,7 +153,7 @@ export function stageShot(name, world) {
     state.camera.y = state.player.y;
     state.banner = { title: 'DAY 2 — DAWN', subtitle: 'You survived the night! Gather and build.' };
     state.bannerTimer = 99;
-    return { screen: SCREEN_PLAY, best: 1250 };
+    return { screen: SCREEN_PLAY, best: 1680 };
   }
   if (name === 'build') {
     stageCamp(state, 3, 2);
@@ -139,18 +163,18 @@ export function stageShot(name, world) {
     state.player.health = 78;
     state.player.hunger = 52;
     state.player.warmth = 71;
-    state.selectedBuild = 2;
-    state.inventory = { wood: 9, stone: 6, berries: 5, herbs: 3, torch: 1 };
+    state.selectedBuild = 5;
+    state.inventory = { wood: 9, stone: 6, berries: 5, herbs: 3, torch: 1, mushroom: 4, crystal: 2 };
     showBanner(state, 'DUSK — BUILD BEFORE DARK', 'Wolves come at night. Finish the wall!', 99);
     settle(world, 1.2);
     state.camera.x = state.player.x;
     state.camera.y = state.player.y;
     state.banner = { title: 'DUSK — BUILD BEFORE DARK', subtitle: 'Wolves come at night. Finish the wall!' };
     state.bannerTimer = 99;
-    return { screen: SCREEN_PLAY, best: 1250 };
+    return { screen: SCREEN_PLAY, best: 1680 };
   }
   if (name === 'cover') {
-    stageCamp(state, 2, 1);
+    stageCamp(state, 3, 2);
     state.phase = 'night';
     state.phaseTime = 8;
     state.phaseProgress = 0.13;
@@ -167,6 +191,18 @@ export function stageShot(name, world) {
     state.player.y = fire.y + 60;
     state.player.facing = -1;
     state.heroScale = 1.25;
+    // Night 2 storm: rain streaks in the air and a lightning flash frozen
+    // mid-strike, so the cover reads as a storm night at a glance.
+    state.weather = { kind: 'rain', lightningIn: 8, flash: 0.2 };
+    for (let i = 0; i < 60; i += 1) {
+      state.particles.push({
+        kind: 'rain',
+        x: state.camera.x + (Math.random() - 0.5) * 1400,
+        y: state.camera.y + (Math.random() - 0.5) * 800,
+        vx: -40, vy: 720, life: 0.9, maxLife: 0.9,
+        size: 3 + Math.random() * 4, hue: Math.random(),
+      });
+    }
     // Ground detail inside the firelight, so the middle of the frame is alive:
     // grass tufts, mushrooms, flowers and pinecones ringing the campfire.
     const coverDecor = [
@@ -186,17 +222,20 @@ export function stageShot(name, world) {
       const r = 110 + (i % 3) * 55;
       state.fireflies.push({ x: fire.x + Math.cos(a) * r, y: fire.y + Math.sin(a) * r * 0.7, phase: i * 0.9, speed: 0.4 + (i % 3) * 0.2 });
     }
-    // Five wolves at the edge of the firelight, all in frame, all facing the camp.
-    // Screen = world - player + (640, 360); the banner (y 480-546) is kept clear.
+    // Nine wolves at the edge of the firelight, all in frame, all facing the camp,
+    // plus a bear looming below the banner — the pack reads as a real threat.
+    // Screen = world - player + (640, 360); the banner (y 468-548) is kept clear.
     stageWolves(state, [
       [1050, 540], [1480, 500], [1120, 850], [1560, 830], [1360, 990],
+      [1080, 640], [1620, 700], [1240, 1010], [1700, 1020],
     ]);
-    showBanner(state, 'NIGHT FALLS!', 'Night 1 — wolves are hunting. Keep the fire lit!', 99);
+    stageBears(state, [[1500, 980]]);
+    showBanner(state, 'STORM COMING!', 'Night 2 — rain, lightning, wolves and a bear. Keep the fire lit!', 99);
     state.camera.x = state.player.x;
     state.camera.y = state.player.y;
-    state.banner = { title: 'NIGHT FALLS!', subtitle: 'Night 1 — wolves are hunting. Keep the fire lit!' };
+    state.banner = { title: 'STORM COMING!', subtitle: 'Night 2 — rain, lightning, wolves and a bear. Keep the fire lit!' };
     state.bannerTimer = 99;
-    return { screen: SCREEN_PLAY, best: 1250 };
+    return { screen: SCREEN_PLAY, best: 1680 };
   }
   // Default: the title screen over the live forest.
   state.screen = 'title';
